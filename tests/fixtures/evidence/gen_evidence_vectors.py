@@ -748,6 +748,30 @@ def generate() -> dict[str, Any]:
         endorsed,
     )
     assert cases[-1]["expected"]["ok"]
+    _, new_status = tenant.issue(
+        (
+            {
+                **updated,
+                "jti": f"urn:uuid:{uuid.uuid4()}",
+                "credentialStatus": [
+                    {
+                        **updated["credentialStatus"][0],
+                        "id": "0x" + secrets.token_hex(32),
+                    }
+                ],
+            },
+            [],
+        ),
+        *by(member),
+        kind="endorsement",
+    )
+    credential_case(
+        "endorsement-new-status",
+        "A reissue that retires a compromised passkey carries a new credentialStatus entry, "
+        "so revoking the old credential does not revoke the new one.",
+        new_status,
+    )
+    assert cases[-1]["expected"]["ok"]
 
     changes = {
         "vct": {**updated, "vct": ASCS_USER_VCT},
@@ -759,6 +783,25 @@ def generate() -> dict[str, Any]:
         "added-claim": {**updated, "privilege": "admin"},
         "proof": {**updated, "proof": {"type": "DataIntegrityProof"}},
         "removed-claim": {k: v for k, v in updated.items() if k != "credentialStatus"},
+        "status-number": {**updated, "credentialStatus": [0]},
+        "status-empty-entry": {**updated, "credentialStatus": [{}]},
+        "status-null-entry": {**updated, "credentialStatus": [None]},
+        "status-bad-id": {
+            **updated,
+            "credentialStatus": [
+                {**updated["credentialStatus"][0], "id": "urn:uuid:not-a-crset-entry"}
+            ],
+        },
+        "status-foreign-operator": {
+            **updated,
+            "credentialStatus": [
+                {
+                    **updated["credentialStatus"][0],
+                    "id": "0x" + secrets.token_hex(32),
+                    "statusServiceOperator": "did:web:attacker.example",
+                }
+            ],
+        },
     }
     for name, payload in changes.items():
         _, token = tenant.issue((payload, []), *by(member), kind="endorsement")
@@ -1326,6 +1369,14 @@ def generate() -> dict[str, Any]:
         )[1],
     )
     expect("issuer-not-trust-anchor")
+    credential_case(
+        "approver-credential-missing",
+        "kind endorsement without approverCredential: an endorsement must name the subject's credential.",
+        tenant.issue(
+            (updated, []), member.passkey, member.approver(), kind="endorsement"
+        )[1],
+    )
+    expect("approver-credential-missing")
     credential_case(
         "endorsement-by-admin",
         "kind endorsement, but the approver is the organisation admin, not the subject.",

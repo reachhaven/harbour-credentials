@@ -1130,6 +1130,33 @@ function checkAuthority(p: Payload, e: HavenWebAuthnEvidence, approver: Approver
   );
 }
 
+/**
+ * Spec §4.3 step 7: an endorsement keeps `AC.credentialStatus` or replaces it
+ * with a non-empty array of well-formed CRSet entries of the operators `AC`'s
+ * entries name.
+ */
+function statusCarried(ac: Payload, p: Payload): boolean {
+  if (
+    "credentialStatus" in ac === "credentialStatus" in p &&
+    canonicalize(ac.credentialStatus ?? null) === canonicalize(p.credentialStatus ?? null)
+  ) {
+    return true;
+  }
+  const old = ac.credentialStatus;
+  const next = p.credentialStatus;
+  if (!Array.isArray(old) || !Array.isArray(next) || next.length === 0) return false;
+  const operators = new Set(
+    old.filter((st) => isObject(st) && isStr(st.statusServiceOperator)).map((st) => st.statusServiceOperator),
+  );
+  return next.every(
+    (st) =>
+      isObject(st) &&
+      typeof st.id === "string" &&
+      CRSET_ENTRY_ID.test(st.id) &&
+      operators.has(st.statusServiceOperator),
+  );
+}
+
 async function verifyPayloadChain(
   p: Payload,
   ctx: Ctx,
@@ -1164,11 +1191,14 @@ async function verifyPayloadChain(
   );
   checkAuthority(p, e, approver, ctx, depth);
   if (e.kind === "endorsement") {
-    // §4 step 7: a self-endorsement only updates passkeys and reissue metadata.
-    const mutable = new Set(["authenticators", "iat", "jti", "evidence"]);
+    // §4.3 step 7.
+    const mutable = new Set(["authenticators", "iat", "jti", "evidence", "credentialStatus"]);
     const fixed = (payload: Payload) =>
       Object.fromEntries(Object.entries(payload).filter(([key]) => !mutable.has(key)));
-    if (canonicalize(fixed(approverCredential!)) !== canonicalize(fixed(p))) {
+    if (
+      canonicalize(fixed(approverCredential!)) !== canonicalize(fixed(p)) ||
+      !statusCarried(approverCredential!, p)
+    ) {
       throw new Fail("endorsement-payload-mismatch", depth);
     }
   }

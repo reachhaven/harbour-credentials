@@ -19,7 +19,18 @@ A Harbour credential carries two signatures that mean different things:
 
 The signing service only performs cryptography; it never decides. Evidence
 makes that checkable: a stolen or misused signing key can produce a validly
-signed credential, but not a passkey assertion from an approver. A verifier
+signed credential, but not a passkey assertion from an approver.
+
+One residual risk remains. A verifier does not check whether an approver
+credential has been revoked (§4.3 step 5.2), and the issuer chooses `iat`. A
+stolen signing key together with a former admin who still holds their passkey
+can therefore date a new credential back into the validity window of the
+admin's revoked approver credential, and it verifies. The defence sits with
+the issuer, which MUST check the current status of every approver credential
+before it signs (§4.3, "Before signing"). Likewise a verifier cannot tell
+whether a revocation entry belongs to the credential that names it: the
+issuer allocates entries and the registry operator checks them (§4.3 step 7
+and "For an instruction"). A verifier
 follows the evidence from approver to approver up to a passkey that the trust
 anchor's key log (§4.5) lists as a trust anchor admin passkey at the time of
 the approval.
@@ -239,7 +250,11 @@ depth 0 with the credential as `P`.
       `E.credentialId` gives the key. `E.approver` MUST equal `AC.sub`, the
       organisation of `AC` and `AC.role`. The current revocation status of
       `AC` is deliberately not checked: a later revocation of the approver does
-      not undo what they approved.
+      not undo what they approved. The residual risk is a back-dated payload:
+      since the issuer chooses `P.iat`, a stolen signing key and a former
+      admin's passkey can place a new approval inside the window of an `AC`
+      that was revoked since. Verifiers cannot detect it; the issuer MUST
+      check the status of `AC` before signing (below).
 6. Verify the signature over `authenticatorData || SHA-256(clientDataJSON)`,
    both as raw bytes. For an EC P-256 key the WebAuthn signature is ASN.1 DER
    (convert it to `r || s` for WebCrypto; tolerate redundant leading zeros,
@@ -266,11 +281,26 @@ depth 0 with the credential as `P`.
    - Endorsement: the approver MUST come from step 5.2 with `AC.sub = P.sub`,
      the same organisation as `P` and `AC.role = P.role`. Compare the complete
      issuer-signed payloads of `AC` and `P`: only `authenticators`, `iat`, `jti`,
-     and `evidence` MAY differ. These permit passkey updates and reissue
-     metadata; every other claim MUST remain identical, including `exp`, `vct`,
-     `cnf`, `credentialStatus`, disclosure hashes, and all membership entries.
-     Added or removed claims outside this allowlist also fail with
-     `endorsement-payload-mismatch`. Preserve disclosure salts when reissuing.
+     `credentialStatus` and `evidence` MAY differ. These permit passkey updates,
+     a new revocation entry and reissue metadata; every other claim MUST remain
+     identical, including `exp`, `vct`, `cnf`, disclosure hashes, and all
+     membership entries. `P.credentialStatus` is either identical to
+     `AC.credentialStatus` (both absent included) or a non-empty array whose
+     every entry is an object with an `id` of the form `0x` and 64 lowercase
+     hex digits and a `statusServiceOperator` that one of `AC`'s entries
+     names. Added or removed claims outside this allowlist also fail with
+     `endorsement-payload-mismatch`. Preserve
+     disclosure salts when reissuing.
+     An endorsement that retires a compromised passkey carries a new
+     `credentialStatus` entry, so that the old credential can be revoked
+     without revoking its successor. When `P.credentialStatus` differs from
+     `AC.credentialStatus`, the issuer MUST revoke `AC` through its old entry
+     when it signs `P`. Revoking `AC` does not stop verifiers from accepting
+     it as an approver credential inside its window (step 5.2); what refuses
+     new approvals by the compromised passkey is the issuer's status check
+     before signing. A verifier cannot tell whether a new entry is fresh or
+     belongs to another credential of the same operator; the issuer MUST
+     allocate a new entry for the successor.
 8. If step 5.2 was used, repeat from step 1 with `AC` as `P` at depth + 1. Fail
    when the depth would exceed 8. The chain succeeds when it ends in a trust
    anchor admin passkey of the key log (step 5.1).
@@ -326,7 +356,9 @@ For an **instruction** (`verify_instruction_evidence` /
 **Before signing**, an issuer runs the same checks on the unsigned payload
 with `evidence: [E]` added (`verify_evidence_for_payload` /
 `verifyEvidenceForPayload`), so that a signature always follows a human
-decision that was already checked.
+decision that was already checked. The issuer MUST also check the current
+revocation status of every approver credential in the chain and MUST NOT sign
+when one of them is revoked; chain verification does not do this (step 5.2).
 
 ### 4.4 Failure reasons
 
@@ -547,7 +579,9 @@ a `position` of `left` or `right`; anything else fails with
 - `tests/fixtures/evidence/evidence-vectors.json`: DID documents, the trust
   anchor key log (`keyLogs`, a map from trust anchor DID to its entries),
   credentials and instructions with their expected results, covering single
-  approvals, endorsements, revocation instructions, batches of 3 and 5, a
+  approvals, endorsements (one with a new `credentialStatus` entry, others
+  with an emptied, malformed, foreign-operator or missing one, and one
+  without `approverCredential`), revocation instructions, batches of 3 and 5, a
   mixed credential and instruction batch, key log replay (keys added, removed
   by `passkey_revoked`, demoted and revoked before and after `iat`, the
   bootstrap rule, self-approval while an admin is active, a passkey listed

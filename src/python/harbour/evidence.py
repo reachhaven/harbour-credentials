@@ -1224,6 +1224,32 @@ def _check_authority(p: dict, e: dict, approver: dict, ctx: _Ctx, depth: int) ->
     )
 
 
+def _status_carried(ac: dict, p: dict) -> bool:
+    """Spec §4.3 step 7: an endorsement keeps ``AC.credentialStatus`` or
+    replaces it with a non-empty array of well-formed CRSet entries of the
+    operators ``AC``'s entries name."""
+    if ("credentialStatus" in ac) == ("credentialStatus" in p) and canonical_json(
+        ac.get("credentialStatus")
+    ) == canonical_json(p.get("credentialStatus")):
+        return True
+    old, new = ac.get("credentialStatus"), p.get("credentialStatus")
+    if not isinstance(old, list) or not isinstance(new, list) or not new:
+        return False
+    operators = {
+        s["statusServiceOperator"]
+        for s in old
+        if isinstance(s, dict) and _is_str(s.get("statusServiceOperator"))
+    }
+    return all(
+        isinstance(s, dict)
+        and isinstance(s.get("id"), str)
+        and _CRSET_ENTRY_ID.match(s["id"]) is not None
+        and _is_str(s.get("statusServiceOperator"))
+        and s["statusServiceOperator"] in operators
+        for s in new
+    )
+
+
 def _verify_payload_chain(
     p: dict, ctx: _Ctx, depth: int, unsigned: bool = False
 ) -> list[Approver]:
@@ -1261,11 +1287,13 @@ def _verify_payload_chain(
     )
     _check_authority(p, e, approver, ctx, depth)
     if e["kind"] == "endorsement":
-        # §4 step 7: a self-endorsement only updates passkeys and reissue metadata.
-        mutable = {"authenticators", "iat", "jti", "evidence"}
+        # §4.3 step 7.
+        mutable = {"authenticators", "iat", "jti", "evidence", "credentialStatus"}
         old = {k: v for k, v in approver_credential.items() if k not in mutable}
         new = {k: v for k, v in p.items() if k not in mutable}
-        if canonical_json(old) != canonical_json(new):
+        if canonical_json(old) != canonical_json(new) or not _status_carried(
+            approver_credential, p
+        ):
             raise _Fail("endorsement-payload-mismatch", depth)
 
     approvers = [Approver(approver["sub"], approver["memberOf"], approver["via"])]
