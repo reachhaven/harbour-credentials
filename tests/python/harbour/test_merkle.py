@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from harbour.merkle import (
-    MAX_PATH_LENGTH,
+    DEFAULT_MAX_PATH_LENGTH,
     MerklePathError,
     b64url_decode,
     b64url_encode,
@@ -113,7 +113,7 @@ class TestFold:
             [{"hash": b64url_encode(b"x" * 32), "position": "up"}],
             [{"hash": b64url_encode(b"x" * 32) + "=", "position": "left"}],
             [{"hash": b64url_encode(b"x" * 32), "position": "left"}]
-            * (MAX_PATH_LENGTH + 1),
+            * (DEFAULT_MAX_PATH_LENGTH + 1),
         ],
     )
     def test_malformed_path(self, path):
@@ -121,6 +121,24 @@ class TestFold:
         with pytest.raises(MerklePathError):
             fold_path(leaf, path)
         assert not verify_inclusion(leaf, path, leaf)
+
+    def test_path_bound_is_the_callers(self):
+        """1025 leaves need 11 levels: past the default, within a raised bound."""
+        leaves = _leaves(2**DEFAULT_MAX_PATH_LENGTH + 1)
+        root, path = merkle_root(leaves), inclusion_path(leaves, 0)
+        assert len(path) == DEFAULT_MAX_PATH_LENGTH + 1
+        assert not verify_inclusion(leaves[0], path, root)
+        assert verify_inclusion(leaves[0], path, root, DEFAULT_MAX_PATH_LENGTH + 1)
+
+    @pytest.mark.parametrize("bound", [float("nan"), None, -1, 1.5, True, "8"])
+    def test_path_bound_must_be_a_non_negative_integer(self, bound):
+        [leaf] = _leaves(1)
+        for path in (None, []):
+            with pytest.raises(ValueError, match="max_path_length") as err:
+                fold_path(leaf, path, bound)
+            assert not isinstance(err.value, MerklePathError)
+            with pytest.raises(ValueError, match="max_path_length"):
+                verify_inclusion(leaf, path, leaf, bound)
 
 
 class TestBatch:

@@ -24,6 +24,7 @@ import { compactVerify, decodeProtectedHeader, importJWK } from "jose";
 import {
   b64urlDecode,
   b64urlEncode,
+  DEFAULT_MAX_PATH_LENGTH,
   foldPath,
   MerklePathError,
   payloadDigestBytes,
@@ -125,6 +126,8 @@ export interface EvidenceOptions {
    * (spec §4.3 step 7); the trust anchor DID never counts as one. Default none.
    */
   programmeDids?: readonly string[];
+  /** Bound on every `merklePath` (spec §5.2): at most 2^maxPathLength payloads per assertion. Default 10. */
+  maxPathLength?: number;
 }
 
 /** Answers whether an instruction nonce was seen before (spec §4.3). */
@@ -149,6 +152,7 @@ interface Ctx {
   memberVcts: readonly string[];
   organisationVcts: readonly string[];
   programmeDids: ReadonlySet<string>;
+  maxPathLength: number;
 }
 
 type Payload = Record<string, unknown>;
@@ -204,9 +208,16 @@ export function payloadDigest(payload: Payload): string {
   return b64urlEncode(payloadDigestBytes(payload));
 }
 
-/** The challenge evidence for `payload` must carry: its digest folded up `merklePath`. */
-export function evidenceChallenge(payload: Payload, merklePath?: unknown): string {
-  return b64urlEncode(foldPath(payloadDigestBytes(payload), merklePath));
+/**
+ * The challenge evidence for `payload` must carry: its digest folded up
+ * `merklePath`, which has at most `options.maxPathLength` elements (spec §5.2).
+ */
+export function evidenceChallenge(
+  payload: Payload,
+  merklePath?: unknown,
+  options: { maxPathLength?: number } = {},
+): string {
+  return b64urlEncode(foldPath(payloadDigestBytes(payload), merklePath, options.maxPathLength));
 }
 
 /** `<ta>#passkey-<b64url(SHA-256(rawId))>`: a trust anchor admin passkey. */
@@ -768,13 +779,14 @@ async function verifyLoggedAssertion(
     memberVcts: readonly string[];
     subject?: Payload;
     entryAt: number;
+    maxPathLength: number;
   },
 ): Promise<{ sub: string; bootstrapped: boolean }> {
-  const { keys, rp, ta, memberVcts, subject, entryAt } = options;
+  const { keys, rp, ta, memberVcts, subject, entryAt, maxPathLength } = options;
   if (e.kind !== "approval" || e.approverCredential) {
     throw new Fail("malformed-evidence", 0, "a key log entry takes a trust anchor approval without approverCredential");
   }
-  const challenge = challengeFor(payload, e, 0);
+  const challenge = challengeFor(payload, e, 0, maxPathLength);
   checkClientData(e, challenge, rp.origins, 0);
   checkAuthenticatorData(e, rp.rpId, 0);
   const active = keys.keysAt(anchorTime);
@@ -826,8 +838,11 @@ export async function replayTrustAnchorKeyLog(
     memberVcts?: readonly string[];
     trustAnchorDocument?: DidDocument;
     programmeDids?: readonly string[];
+    maxPathLength?: number;
   },
 ): Promise<TrustAnchorKeys> {
+  const maxPathLength =
+    options.maxPathLength === undefined ? DEFAULT_MAX_PATH_LENGTH : checkBound("maxPathLength", options.maxPathLength);
   const memberVcts = options.memberVcts ?? MEMBER_VCTS;
   const programmeDids = new Set(options.programmeDids ?? []);
   const ta = options.trustAnchorDid;
@@ -897,6 +912,7 @@ export async function replayTrustAnchorKeyLog(
           memberVcts,
           subject: payload,
           entryAt: at,
+          maxPathLength,
         }));
       } catch (err) {
         if (err instanceof Fail) throw invalid(`credential evidence: ${err.reason}`);
@@ -912,7 +928,14 @@ export async function replayTrustAnchorKeyLog(
         instr = parseInstruction(material.instruction);
         const e = parseEvidence(material.evidence, 0);
         if (e.approver.sub !== instr.actor) throw new Fail("approver-mismatch", 0, "approver is not the actor");
-        await verifyLoggedAssertion(e, instr, instr.issuedAt, { keys: soFar, rp, ta, memberVcts, entryAt: at });
+        await verifyLoggedAssertion(e, instr, instr.issuedAt, {
+          keys: soFar,
+          rp,
+          ta,
+          memberVcts,
+          entryAt: at,
+          maxPathLength,
+        });
       } catch (err) {
         if (err instanceof Fail) throw invalid(`revocation evidence: ${err.reason}`);
         throw err;
@@ -998,9 +1021,9 @@ function isTaAdmin(approver: Approver, ctx: Ctx): boolean {
   return approver.role === "admin" && (approver.via === "trust-anchor" || approver.memberOf === ctx.ta);
 }
 
-function challengeFor(payload: Payload, e: HavenWebAuthnEvidence, depth: number): string {
+function challengeFor(payload: Payload, e: HavenWebAuthnEvidence, depth: number, maxPathLength: number): string {
   try {
-    return evidenceChallenge(payload, e.merklePath);
+    return evidenceChallenge(payload, e.merklePath, { maxPathLength });
   } catch (err) {
     if (err instanceof MerklePathError) throw new Fail("malformed-evidence", depth, err.message);
     throw err;
@@ -1182,7 +1205,7 @@ async function verifyPayloadChain(
   const e = parseEvidence(p.evidence[0], depth);
   const { approver, approverCredential } = await verifyAssertion(
     e,
-    challengeFor(p, e, depth),
+    challengeFor(p, e, depth, ctx.maxPathLength),
     p.iat,
     ctx,
     depth,
@@ -1215,6 +1238,8 @@ async function verifyPayloadChain(
 async function context(options: EvidenceOptions): Promise<Ctx> {
   const maxDepth = options.maxDepth === undefined ? DEFAULT_MAX_EVIDENCE_DEPTH : checkBound("maxDepth", options.maxDepth);
   const now = options.now === undefined ? Math.floor(Date.now() / 1000) : checkBound("now", options.now);
+  const maxPathLength =
+    options.maxPathLength === undefined ? DEFAULT_MAX_PATH_LENGTH : checkBound("maxPathLength", options.maxPathLength);
   const programmeDids = new Set(options.programmeDids ?? []);
   let taDoc: DidDocument;
   try {
@@ -1238,6 +1263,7 @@ async function context(options: EvidenceOptions): Promise<Ctx> {
       memberVcts,
       trustAnchorDocument: taDoc,
       programmeDids: [...programmeDids],
+      maxPathLength,
     });
   } catch (e) {
     // The log is untrusted input: never crash on it.
@@ -1254,6 +1280,7 @@ async function context(options: EvidenceOptions): Promise<Ctx> {
     memberVcts,
     organisationVcts: options.organisationVcts ?? ORGANISATION_VCTS,
     programmeDids,
+    maxPathLength,
   };
 }
 
@@ -1350,7 +1377,7 @@ export async function verifyInstructionEvidence(
     }
     const { approver, approverCredential } = await verifyAssertion(
       e,
-      challengeFor(instr, e, 0),
+      challengeFor(instr, e, 0, ctx.maxPathLength),
       instr.issuedAt,
       ctx,
       0,

@@ -175,13 +175,14 @@ bytes, so for single-payload evidence it equals `digest(p)`.
 
 Inputs: the issuer JWT of the credential, the trust anchor DID the verifier
 trusts, a DID resolver, the key log of the trust anchor (§4.5), the current
-time, and the programme DIDs the verifier accepts as further `memberOf` entries
-of a member credential (`programme_dids` / `programmeDids`, empty by default).
+time, the programme DIDs the verifier accepts as further `memberOf` entries
+of a member credential (`programme_dids` / `programmeDids`, empty by default),
+and the bound on batch paths (`max_path_length` / `maxPathLength`, §5.2).
 Numeric options (the depth limit, the current time, an instruction's maximum
-age) MUST be non-negative integers; an implementation rejects any other value,
-`NaN` and `null` included, as a usage error (`ValueError` / `RangeError`)
-before it verifies anything. Resolve the trust anchor document and read its
-`HavenWebAuthnRelyingParty`
+age, the path bound) MUST be non-negative integers; an implementation rejects
+any other value, `NaN` and `null` included, as a usage error (`ValueError` /
+`RangeError`) before it verifies anything. Resolve the trust anchor document
+and read its `HavenWebAuthnRelyingParty`
 service (`relying-party-missing` when absent), then fetch the key log and
 replay it: a log that cannot be fetched fails with `key-log-unavailable`, a log
 that fails the chain check with `key-log-invalid`, all at depth 0. Start at
@@ -533,9 +534,13 @@ fold(leaf, path):
   return acc
 ```
 
-A path MUST be an array of at most 32 elements, each with a 32-byte `hash` and
-a `position` of `left` or `right`; anything else fails with
-`malformed-evidence`. Verification otherwise proceeds exactly as in §4.3, with
+A path MUST be an array of at most `maxPathLength` elements, each with a
+32-byte `hash` and a `position` of `left` or `right`; anything else fails with
+`malformed-evidence`. `maxPathLength` is a verifier option
+(`max_path_length` / `maxPathLength`) with the default **10**, so one
+assertion approves at most 2^10 = 1024 payloads. A verifier that accepts larger
+batches raises it explicitly. Verification otherwise proceeds exactly as in
+§4.3, with
 `challenge(P, E) = fold(L_P, E.merklePath)` in step 2.
 
 ### 5.3 Security notes
@@ -554,6 +559,9 @@ a `position` of `left` or `right`; anything else fails with
 - **What the person sees.** The authenticator shows no payload, only the
   issuer's approval screen does; this holds for single approvals too. For a
   batch, that screen MUST list every payload in the batch and their number.
+  A misleading screen is amplified by the batch size, which is why the path
+  bound (§5.2) defaults to 1024 payloads per tap and is raised only by a
+  verifier's explicit choice.
 - **Authority is per payload.** One assertion proves one decision by one
   person, but step 7 runs for each credential separately. A batch cannot give
   an approver authority they do not have for any individual member. Each
@@ -568,6 +576,8 @@ a `position` of `left` or `right`; anything else fails with
 ### 5.4 Issuer procedure
 
 1. Prepare every payload, fixing disclosure salts (`build_sd_jwt_payload`).
+   Keep the batch within 1024 payloads unless every verifier of its
+   credentials raises `maxPathLength` (§5.2).
 2. Compute the challenge and paths (`build_batch` / `buildBatch`), show the
    approval screen, and request one WebAuthn assertion over the challenge.
 3. For each payload, build the evidence with its path
@@ -582,8 +592,9 @@ a `position` of `left` or `right`; anything else fails with
   approvals, endorsements (one with a new `credentialStatus` entry, others
   with an emptied, malformed, foreign-operator or missing one, and one
   without `approverCredential`), revocation instructions, batches of 3 and 5, a
-  mixed credential and instruction batch, key log replay (keys added, removed
-  by `passkey_revoked`, demoted and revoked before and after `iat`, the
+  mixed credential and instruction batch, a batch of 1025 payloads (past the
+  default path bound, and within a raised one), key log replay (keys added,
+  removed by `passkey_revoked`, demoted and revoked before and after `iat`, the
   bootstrap rule, self-approval while an admin is active, a passkey listed
   only in the DID document, an expired admin, a re-bootstrap after the last
   admin revoked themself), broken logs (`prev`, `seq`, `hash`, `at`, a
@@ -605,7 +616,8 @@ a `position` of `left` or `right`; anything else fails with
   programme DIDs every case passes. A case may carry its own `didDocuments`,
   `keyLogs`, `maxDepth` or `programmeDids`, which replace the shared
   documents, the top-level key log map, the default depth limit and the
-  top-level programme DIDs for that case. An instruction case carries its
+  top-level programme DIDs for that case, and `maxPathLength`, which raises
+  the path bound. An instruction case carries its
   `targetCredential`, and may carry `maxAge` and `seenNonces` (the nonces the
   caller's replay store holds; the case passes a nonce hook only when present).
   Both runtimes must return the same `ok`, `approvers`, `reason` and `depth`

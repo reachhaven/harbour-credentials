@@ -49,6 +49,7 @@ from joserfc import jws as jose_jws
 
 from harbour.digest_sri import canonical_json
 from harbour.merkle import (
+    DEFAULT_MAX_PATH_LENGTH,
     MerklePathError,
     b64url_decode,
     b64url_encode,
@@ -242,6 +243,7 @@ class _Ctx:
     member_vcts: tuple[str, ...]
     organisation_vcts: tuple[str, ...]
     programme_dids: frozenset[str]
+    max_path_length: int
 
 
 # ---------------------------------------------------------------------------
@@ -259,10 +261,18 @@ def payload_digest(payload: dict[str, Any]) -> str:
     return b64url_encode(payload_digest_bytes(payload))
 
 
-def evidence_challenge(payload: dict[str, Any], merkle_path: Any = None) -> str:
+def evidence_challenge(
+    payload: dict[str, Any],
+    merkle_path: Any = None,
+    *,
+    max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
+) -> str:
     """The WebAuthn challenge that evidence for *payload* must carry: the payload
-    digest folded up *merkle_path* (the digest itself when there is no path)."""
-    return b64url_encode(fold_path(payload_digest_bytes(payload), merkle_path))
+    digest folded up *merkle_path* (the digest itself when there is no path),
+    which may have at most *max_path_length* elements (spec §5.2)."""
+    return b64url_encode(
+        fold_path(payload_digest_bytes(payload), merkle_path, max_path_length)
+    )
 
 
 def passkey_vm_id(trust_anchor_did: str, credential_id: str) -> str:
@@ -785,6 +795,7 @@ def _verify_logged_assertion(
     member_vcts: tuple[str, ...],
     subject: dict | None,
     entry_at: int,
+    max_path_length: int,
 ) -> tuple[str, bool]:
     """Steps 2–6 for the evidence of a key log entry, against the admins the
     entries before it seated. Returns ``(approver sub, bootstrapped)``; raises
@@ -800,7 +811,7 @@ def _verify_logged_assertion(
             0,
             "a key log entry takes a trust anchor approval without approverCredential",
         )
-    challenge = _challenge(payload, e, 0)
+    challenge = _challenge(payload, e, 0, max_path_length)
     rp_id, origins = rp
     _check_client_data(e, challenge, origins, 0)
     _check_authenticator_data(e, rp_id, 0)
@@ -834,6 +845,7 @@ def replay_trust_anchor_key_log(
     member_vcts: Iterable[str] | None = None,
     trust_anchor_document: dict | None = None,
     programme_dids: Iterable[str] = (),
+    max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
 ) -> TrustAnchorKeys:
     """Check the chain of a trust anchor key log and replay it.
 
@@ -854,6 +866,7 @@ def replay_trust_anchor_key_log(
 
     Raises ``ValueError("key-log-invalid", detail)`` on the first violation.
     """
+    _check_bound("max_path_length", max_path_length)
     vcts = tuple(MEMBER_VCTS if member_vcts is None else member_vcts)
     programmes = frozenset(programme_dids)
     ta = trust_anchor_did
@@ -945,6 +958,7 @@ def replay_trust_anchor_key_log(
                     member_vcts=vcts,
                     subject=payload,
                     entry_at=at,
+                    max_path_length=max_path_length,
                 )
             except _Fail as err:
                 raise invalid(f"credential evidence: {err.result.reason}") from err
@@ -969,6 +983,7 @@ def replay_trust_anchor_key_log(
                     member_vcts=vcts,
                     subject=None,
                     entry_at=at,
+                    max_path_length=max_path_length,
                 )
             except _Fail as err:
                 raise invalid(f"revocation evidence: {err.result.reason}") from err
@@ -1039,9 +1054,11 @@ def _bootstrap_key(
     return _own_passkey(e, p, ctx.ta, ctx.member_vcts)
 
 
-def _challenge(payload: dict, e: dict, depth: int) -> str:
+def _challenge(payload: dict, e: dict, depth: int, max_path_length: int) -> str:
     try:
-        return evidence_challenge(payload, e.get("merklePath"))
+        return evidence_challenge(
+            payload, e.get("merklePath"), max_path_length=max_path_length
+        )
     except MerklePathError as err:
         raise _Fail("malformed-evidence", depth, str(err)) from err
     except ValueError as err:  # a payload value with no JCS form
@@ -1283,7 +1300,13 @@ def _verify_payload_chain(
 
     e = _parse_evidence(p["evidence"][0], depth)
     approver, approver_credential = _verify_assertion(
-        e, _challenge(p, e, depth), p["iat"], ctx, depth, p, unsigned
+        e,
+        _challenge(p, e, depth, ctx.max_path_length),
+        p["iat"],
+        ctx,
+        depth,
+        p,
+        unsigned,
     )
     _check_authority(p, e, approver, ctx, depth)
     if e["kind"] == "endorsement":
@@ -1311,8 +1334,10 @@ def _context(
     member_vcts: Iterable[str] | None,
     organisation_vcts: Iterable[str] | None,
     programme_dids: Iterable[str],
+    max_path_length: int,
 ) -> _Ctx:
     _check_bound("max_depth", max_depth)
+    _check_bound("max_path_length", max_path_length)
     if now is not None:
         _check_bound("now", now)
     programme_dids = frozenset(programme_dids)
@@ -1335,6 +1360,7 @@ def _context(
             member_vcts=vcts,
             trust_anchor_document=ta_doc,
             programme_dids=programme_dids,
+            max_path_length=max_path_length,
         )
     except Exception as err:  # the log is untrusted input: never crash on it
         detail = (
@@ -1356,7 +1382,8 @@ def _context(
         organisation_vcts=tuple(
             ORGANISATION_VCTS if organisation_vcts is None else organisation_vcts
         ),
-        programme_dids=frozenset(programme_dids),
+        programme_dids=programme_dids,
+        max_path_length=max_path_length,
     )
 
 
@@ -1371,6 +1398,7 @@ def verify_evidence_chain(
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
     programme_dids: Iterable[str] = (),
+    max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
 ) -> EvidenceChainResult:
     """Verify a credential's evidence chain up to the trust anchor.
 
@@ -1379,8 +1407,10 @@ def verify_evidence_chain(
     and authority. It does not check the expiry or revocation of the credential
     or of any approver credential. *programme_dids* lists the DIDs a member
     credential may name in ``memberOf`` after its organisation (spec §4.3 step
-    7); the trust anchor DID never counts as one. Raises :class:`ValueError`
-    when *max_depth* or *now* is not a non-negative integer.
+    7); the trust anchor DID never counts as one. *max_path_length* bounds
+    every ``merklePath`` (spec §5.2): at most ``2^max_path_length`` payloads
+    per assertion. Raises :class:`ValueError` when *max_depth*, *now* or
+    *max_path_length* is not a non-negative integer.
     """
     try:
         ctx = _context(
@@ -1392,6 +1422,7 @@ def verify_evidence_chain(
             member_vcts,
             organisation_vcts,
             programme_dids,
+            max_path_length,
         )
         payload = _verify_issuer_jwt(issuer_jwt, resolve_did, 0)
         return EvidenceChainResult(
@@ -1413,6 +1444,7 @@ def verify_evidence_for_payload(
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
     programme_dids: Iterable[str] = (),
+    max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
 ) -> EvidenceChainResult:
     """The issuer's check before it signs: *evidence* against the unsigned
     *payload* (without an ``evidence`` member), with the approver credential's
@@ -1435,6 +1467,7 @@ def verify_evidence_for_payload(
             member_vcts,
             organisation_vcts,
             programme_dids,
+            max_path_length,
         )
         approvers = _verify_payload_chain(
             {**payload, "evidence": [evidence]}, ctx, 0, unsigned=True
@@ -1471,6 +1504,7 @@ def verify_instruction_evidence(
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
     programme_dids: Iterable[str] = (),
+    max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
 ) -> EvidenceChainResult:
     """Evidence for an action that is not an issuance (``haven:RevokeCredential``),
     spec §4.3 "For an instruction".
@@ -1513,6 +1547,7 @@ def verify_instruction_evidence(
             member_vcts,
             organisation_vcts,
             programme_dids,
+            max_path_length,
         )
         try:
             target = _verify_issuer_jwt(target_credential, resolve_did, 0)
@@ -1532,7 +1567,11 @@ def verify_instruction_evidence(
         ):
             raise _Fail("instruction-target-mismatch", 0)
         approver, approver_credential = _verify_assertion(
-            e, _challenge(instruction, e, 0), instr["issuedAt"], ctx, 0
+            e,
+            _challenge(instruction, e, 0, ctx.max_path_length),
+            instr["issuedAt"],
+            ctx,
+            0,
         )
         _check_instruction_authority(target, approver, ctx)
         approvers = [Approver(approver["sub"], approver["memberOf"], approver["via"])]

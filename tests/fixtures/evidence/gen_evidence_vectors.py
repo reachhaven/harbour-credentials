@@ -575,10 +575,12 @@ def generate() -> dict[str, Any]:
         key_logs: dict[str, list] | None = None,
         max_depth: int | None = None,
         programme_dids: list[str] | None = None,
+        max_path_length: int | None = None,
     ) -> None:
         """*did_documents*, *key_logs*, *max_depth* and *programme_dids* replace
         the shared DID documents, the top-level ``keyLogs``, the default depth
-        limit and the top-level ``programmeDids`` for this case only."""
+        limit and the top-level ``programmeDids`` for this case only;
+        *max_path_length* raises the ``merklePath`` bound."""
         docs = tenant.docs if did_documents is None else did_documents
         result = verify_evidence_chain(
             sd_jwt,
@@ -592,6 +594,7 @@ def generate() -> dict[str, Any]:
             now=NOW,
             programme_dids=PROGRAMME_DIDS if programme_dids is None else programme_dids,
             **({} if max_depth is None else {"max_depth": max_depth}),
+            **({} if max_path_length is None else {"max_path_length": max_path_length}),
         )
         case: dict[str, Any] = {
             "name": name,
@@ -607,6 +610,8 @@ def generate() -> dict[str, Any]:
             case["maxDepth"] = max_depth
         if programme_dids is not None:
             case["programmeDids"] = programme_dids
+        if max_path_length is not None:
+            case["maxPathLength"] = max_path_length
         cases.append(case)
 
     def instruction_case(
@@ -1214,6 +1219,27 @@ def generate() -> dict[str, Any]:
         "A path of 34 elements.",
         {**evidence1, "merklePath": evidence1["merklePath"] * 17},
     )
+    # 1025 payloads: the credential's path has 11 elements, one past the default.
+    [(big_payload, big_disclosures, big_evidence)] = tenant.approve_batch(
+        [tenant.prepare_member(acme, "member", SoftAuthenticator())]
+        + [({"n": i}, []) for i in range(1024)],
+        *by(acme_admin),
+    )[:1]
+    assert len(big_evidence["merklePath"]) == 11
+    big_token = tenant.sign(big_payload, big_disclosures, [big_evidence])
+    credential_case(
+        "batch-1025-default-bound",
+        "A member of a batch of 1025 payloads: its path of 11 elements exceeds the default bound of 10.",
+        big_token,
+    )
+    assert cases[-1]["expected"]["reason"] == "malformed-evidence"
+    credential_case(
+        "batch-1025-raised-bound",
+        "The same credential verified with maxPathLength 11.",
+        big_token,
+        max_path_length=11,
+    )
+    assert cases[-1]["expected"]["ok"], cases[-1]["expected"]
     bad_position = json.loads(json.dumps(evidence1))
     bad_position["merklePath"][0]["position"] = "up"
     batch_negative(

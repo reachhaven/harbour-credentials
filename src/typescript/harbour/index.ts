@@ -47,7 +47,7 @@ export {
   verifyInclusion,
   buildBatch,
   MerklePathError,
-  MAX_PATH_LENGTH,
+  DEFAULT_MAX_PATH_LENGTH,
   EXCLUDED_DIGEST_KEYS,
   type MerklePathElement,
 } from "./merkle.js";

@@ -52,6 +52,8 @@ def _run(vectors: dict, case: dict) -> EvidenceChainResult:
     }
     if "maxDepth" in case:
         kwargs["max_depth"] = case["maxDepth"]
+    if "maxPathLength" in case:
+        kwargs["max_path_length"] = case["maxPathLength"]
     if "credential" in case:
         return verify_evidence_chain(case["credential"], **kwargs)
     if "maxAge" in case:
@@ -271,7 +273,7 @@ class TestEdges:
         assert result.reason == "malformed-evidence"
 
     @pytest.mark.parametrize("value", [float("nan"), -1, 1.5, True, "8"])
-    @pytest.mark.parametrize("option", ["max_depth", "now"])
+    @pytest.mark.parametrize("option", ["max_depth", "now", "max_path_length"])
     def test_bounds_must_be_non_negative_integers(self, eco, option, value):
         with pytest.raises(ValueError, match=option):
             verify_evidence_chain(eco["admin_jwt"], **{**eco["opts"], option: value})
@@ -291,10 +293,24 @@ class TestEdges:
                 max_age=value,
             )
 
-    def test_max_depth_none_is_rejected(self, eco):
-        with pytest.raises(ValueError, match="max_depth"):
-            verify_evidence_chain(
-                eco["admin_jwt"], **{**eco["opts"], "max_depth": None}
+    @pytest.mark.parametrize("option", ["max_depth", "max_path_length"])
+    def test_none_bound_is_rejected(self, eco, option):
+        with pytest.raises(ValueError, match=option):
+            verify_evidence_chain(eco["admin_jwt"], **{**eco["opts"], option: None})
+
+    @pytest.mark.parametrize("value", [float("nan"), None, -1])
+    def test_challenge_path_bound_is_checked(self, value):
+        with pytest.raises(ValueError, match="max_path_length"):
+            evidence_challenge({"a": 1}, max_path_length=value)
+
+    @pytest.mark.parametrize("value", [float("nan"), None, -1])
+    def test_replay_path_bound_is_checked(self, value):
+        with pytest.raises(ValueError, match="max_path_length"):
+            replay_trust_anchor_key_log(
+                [],
+                trust_anchor_did=VECTORS["trustAnchorDid"],
+                resolve_did=static_resolver(VECTORS["didDocuments"]),
+                max_path_length=value,
             )
 
     def test_result_is_falsy_on_failure(self):
