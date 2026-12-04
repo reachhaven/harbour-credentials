@@ -48,12 +48,22 @@ def _run(vectors: dict, case: dict) -> EvidenceChainResult:
         "resolve_key_log": static_key_logs(case.get("keyLogs", vectors["keyLogs"])),
         "trust_anchor_did": vectors["trustAnchorDid"],
         "now": vectors["now"],
+        "programme_dids": case.get("programmeDids", vectors["programmeDids"]),
     }
     if "maxDepth" in case:
         kwargs["max_depth"] = case["maxDepth"]
     if "credential" in case:
         return verify_evidence_chain(case["credential"], **kwargs)
-    return verify_instruction_evidence(case["instruction"], case["evidence"], **kwargs)
+    if "maxAge" in case:
+        kwargs["max_age"] = case["maxAge"]
+    if "seenNonces" in case:
+        kwargs["nonce_seen"] = set(case["seenNonces"]).__contains__
+    return verify_instruction_evidence(
+        case["instruction"],
+        case["evidence"],
+        target_credential=case["targetCredential"],
+        **kwargs,
+    )
 
 
 class TestVectors:
@@ -77,6 +87,33 @@ class TestVectors:
     def test_every_key_log_case_kind_is_present(self):
         kinds = {e["kind"] for log in VECTORS["keyLogs"].values() for e in log}
         assert kinds == {"credential", "revocation", "passkey_revoked"}
+
+    def test_nonce_hook_runs_only_after_every_other_check(self):
+        calls: list[str] = []
+
+        def nonce_seen(nonce: str) -> bool:
+            calls.append(nonce)
+            return False
+
+        cases = {c["name"]: c for c in VECTORS["cases"]}
+        for name, ok in [
+            ("revoke-instruction-wrong-target", False),
+            ("revoke-instruction-by-member", False),
+            ("revoke-instruction", True),
+        ]:
+            case = cases[name]
+            result = verify_instruction_evidence(
+                case["instruction"],
+                case["evidence"],
+                target_credential=case["targetCredential"],
+                resolve_did=static_resolver(VECTORS["didDocuments"]),
+                resolve_key_log=static_key_logs(VECTORS["keyLogs"]),
+                trust_anchor_did=VECTORS["trustAnchorDid"],
+                now=VECTORS["now"],
+                nonce_seen=nonce_seen,
+            )
+            assert result.ok is ok
+        assert calls == [cases["revoke-instruction"]["instruction"]["nonce"]]
 
     def test_batch_members_share_one_assertion(self):
         members = [
@@ -232,6 +269,33 @@ class TestEdges:
         assert verify_evidence_for_payload(p, e, **eco["opts"]).ok
         result = verify_evidence_for_payload(p, {**e, "version": True}, **eco["opts"])
         assert result.reason == "malformed-evidence"
+
+    @pytest.mark.parametrize("value", [float("nan"), -1, 1.5, True, "8"])
+    @pytest.mark.parametrize("option", ["max_depth", "now"])
+    def test_bounds_must_be_non_negative_integers(self, eco, option, value):
+        with pytest.raises(ValueError, match=option):
+            verify_evidence_chain(eco["admin_jwt"], **{**eco["opts"], option: value})
+
+    @pytest.mark.parametrize("value", [float("nan"), None, -1, 1.5, True])
+    def test_max_age_must_be_a_non_negative_integer(self, value):
+        case = next(c for c in VECTORS["cases"] if c["name"] == "revoke-instruction")
+        with pytest.raises(ValueError, match="max_age"):
+            verify_instruction_evidence(
+                case["instruction"],
+                case["evidence"],
+                target_credential=case["targetCredential"],
+                resolve_did=static_resolver(VECTORS["didDocuments"]),
+                resolve_key_log=static_key_logs(VECTORS["keyLogs"]),
+                trust_anchor_did=VECTORS["trustAnchorDid"],
+                now=VECTORS["now"],
+                max_age=value,
+            )
+
+    def test_max_depth_none_is_rejected(self, eco):
+        with pytest.raises(ValueError, match="max_depth"):
+            verify_evidence_chain(
+                eco["admin_jwt"], **{**eco["opts"], "max_depth": None}
+            )
 
     def test_result_is_falsy_on_failure(self):
         assert not EvidenceChainResult(ok=False, reason="x", depth=0)

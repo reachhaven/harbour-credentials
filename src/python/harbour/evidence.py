@@ -65,6 +65,7 @@ __all__ = [
     "MEMBER_VCTS",
     "ORGANISATION_VCTS",
     "DEFAULT_MAX_EVIDENCE_DEPTH",
+    "DEFAULT_INSTRUCTION_MAX_AGE",
     "Approver",
     "EvidenceChainResult",
     "TrustAnchorKeys",
@@ -90,6 +91,8 @@ KEY_LOG_KINDS = ("credential", "revocation", "passkey_revoked")
 INSTRUCTION_CONTEXT = "https://schema.reachhaven.com/instructions/v1"
 INSTRUCTION_TYPES = ("haven:RevokeCredential",)
 DEFAULT_MAX_EVIDENCE_DEPTH = 8
+# Seconds an instruction stays acceptable after its issuedAt (spec §4.3).
+DEFAULT_INSTRUCTION_MAX_AGE = 600
 
 # Credentials held by a person that carry memberOf, role and authenticators.
 MEMBER_VCTS = (
@@ -119,6 +122,8 @@ ResolveDid = Callable[[str], dict]
 # Returns the key log of a trust anchor DID, genesis first; raises when it
 # cannot be fetched.
 ResolveKeyLog = Callable[[str], list]
+# Answers whether an instruction nonce was seen before (spec §4.3).
+NonceSeen = Callable[[str], bool]
 
 
 # ---------------------------------------------------------------------------
@@ -236,6 +241,7 @@ class _Ctx:
     max_depth: int
     member_vcts: tuple[str, ...]
     organisation_vcts: tuple[str, ...]
+    programme_dids: frozenset[str]
 
 
 # ---------------------------------------------------------------------------
@@ -688,6 +694,24 @@ def _member_fields(p: dict) -> tuple[str, str] | None:
     return (member_of if isinstance(member_of, str) else member_of[0]), role
 
 
+def _unvouched_member_of(
+    p: dict, org: str, ta: str, programme_dids: frozenset[str]
+) -> str | None:
+    """The first ``memberOf`` entry after the first that is neither *org* nor a
+    programme DID (spec §4.3 step 7); the trust anchor DID is never one."""
+    member_of = p["memberOf"]
+    for entry in [] if isinstance(member_of, str) else member_of[1:]:
+        if entry != org and (entry == ta or entry not in programme_dids):
+            return entry
+    return None
+
+
+def _check_bound(name: str, value: Any) -> None:
+    """Options that bound verification are non-negative integers."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer, not {value!r}")
+
+
 # ---------------------------------------------------------------------------
 # The trust anchor key log (spec §4.5)
 # ---------------------------------------------------------------------------
@@ -701,7 +725,11 @@ def key_log_entry_hash(entry: dict[str, Any]) -> str:
 
 
 def _key_log_credential(
-    material: dict, ta: str, resolve_did: ResolveDid, member_vcts: tuple[str, ...]
+    material: dict,
+    ta: str,
+    resolve_did: ResolveDid,
+    member_vcts: tuple[str, ...],
+    programme_dids: frozenset[str],
 ) -> tuple[dict[str, Any], dict] | str:
     """``(fields, payload)`` of a ``credential`` entry, or why it is invalid."""
     jwt = material.get("jwt")
@@ -724,6 +752,9 @@ def _key_log_credential(
         or not isinstance(p.get("authenticators"), list)
     ):
         return "credential is not a trust anchor member credential"
+    unvouched = _unvouched_member_of(p, ta, ta, programme_dids)
+    if unvouched is not None:
+        return f"credential memberOf names {unvouched}"
     authenticators: dict[str, dict] = {}
     for a in p["authenticators"]:
         if (
@@ -787,12 +818,10 @@ def _verify_logged_assertion(
                 "approver-key-not-found", 0, "not a trust anchor admin passkey at iat"
             )
         sub, bootstrapped = subject["sub"], True
-    if (
-        e["approver"]["sub"] != sub
-        or e["approver"]["memberOf"] != ta
-        or e["approver"]["role"] != "admin"
-    ):
+    if e["approver"]["memberOf"] != ta or e["approver"]["role"] != "admin":
         raise _Fail("approver-mismatch", 0, "key is a trust anchor passkey")
+    if e["approver"]["sub"] != sub:
+        raise _Fail("approver-sub-mismatch", 0, "the key log seats another sub")
     _verify_assertion_signature(e, key, 0)
     return sub, bootstrapped
 
@@ -804,6 +833,7 @@ def replay_trust_anchor_key_log(
     resolve_did: ResolveDid,
     member_vcts: Iterable[str] | None = None,
     trust_anchor_document: dict | None = None,
+    programme_dids: Iterable[str] = (),
 ) -> TrustAnchorKeys:
     """Check the chain of a trust anchor key log and replay it.
 
@@ -819,11 +849,13 @@ def replay_trust_anchor_key_log(
 
     *trust_anchor_document* is the resolved trust anchor DID document; it is
     resolved through *resolve_did* when absent and is the only document the
-    replay consults.
+    replay consults. A logged credential's ``memberOf`` entries are the trust
+    anchor DID or one of *programme_dids*.
 
     Raises ``ValueError("key-log-invalid", detail)`` on the first violation.
     """
     vcts = tuple(MEMBER_VCTS if member_vcts is None else member_vcts)
+    programmes = frozenset(programme_dids)
     ta = trust_anchor_did
     ta_doc = (
         _resolve_exact(resolve_did, ta)
@@ -887,7 +919,7 @@ def replay_trust_anchor_key_log(
             bootstrap_jtis=frozenset(bootstrap_jtis),
         )
         if entry["kind"] == "credential":
-            checked = _key_log_credential(material, ta, resolve, vcts)
+            checked = _key_log_credential(material, ta, resolve, vcts, programmes)
             if isinstance(checked, str):
                 raise invalid(checked)
             data, payload = checked
@@ -1016,6 +1048,22 @@ def _challenge(payload: dict, e: dict, depth: int) -> str:
         raise _Fail("malformed-credential", depth, str(err)) from err
 
 
+def _verify_issuer_jwt(token: str, resolve_did: ResolveDid, depth: int) -> dict:
+    """Step 1's issuer JWT check; the payload, or :class:`_Fail` at *depth*."""
+    try:
+        return verify_did_signed_jwt(token, resolve_did=resolve_did)[1]
+    except ValueError as err:
+        reason, detail = (err.args + (None,))[:2]
+        raise _Fail(reason, depth, detail) from err
+
+
+def _is_ta_admin(approver: dict, ctx: _Ctx) -> bool:
+    """A trust anchor admin: step 5.1, or an admin of the trust anchor (step 7)."""
+    return approver["role"] == "admin" and (
+        approver["via"] == "trust-anchor" or approver["memberOf"] == ctx.ta
+    )
+
+
 def _verify_assertion(
     e: dict,
     challenge: str,
@@ -1060,12 +1108,10 @@ def _verify_assertion(
                     "not a trust anchor admin passkey at iat",
                 )
             sub = subject["sub"]
-        if (
-            e["approver"]["sub"] != sub
-            or e["approver"]["memberOf"] != ctx.ta
-            or e["approver"]["role"] != "admin"
-        ):
+        if e["approver"]["memberOf"] != ctx.ta or e["approver"]["role"] != "admin":
             raise _Fail("approver-mismatch", depth, "key is a trust anchor passkey")
+        if e["approver"]["sub"] != sub:
+            raise _Fail("approver-sub-mismatch", depth, "the key log seats another sub")
         approver = {
             "sub": sub,
             "memberOf": ctx.ta,
@@ -1079,13 +1125,7 @@ def _verify_assertion(
             raise _Fail("approver-credential-missing", depth)
         if depth + 1 > ctx.max_depth:
             raise _Fail("depth-exceeded", depth + 1)
-        try:
-            _, ac = verify_did_signed_jwt(
-                e["approverCredential"], resolve_did=ctx.resolve_did
-            )
-        except ValueError as err:
-            reason, detail = (err.args + (None,))[:2]
-            raise _Fail(reason, depth + 1, detail) from err
+        ac = _verify_issuer_jwt(e["approverCredential"], ctx.resolve_did, depth + 1)
         if ac.get("vct") not in ctx.member_vcts:
             raise _Fail("approver-credential-not-member", depth + 1, str(ac.get("vct")))
         fields = _member_fields(ac)
@@ -1131,9 +1171,7 @@ def _verify_assertion(
 
 def _check_authority(p: dict, e: dict, approver: dict, ctx: _Ctx, depth: int) -> None:
     """Step 7: may this approver authorise this credential?"""
-    is_ta_admin = approver["role"] == "admin" and (
-        approver["via"] == "trust-anchor" or approver["memberOf"] == ctx.ta
-    )
+    is_ta_admin = _is_ta_admin(approver, ctx)
     if p.get("vct") in ctx.organisation_vcts:
         if p.get("iss") != ctx.ta:
             raise _Fail("issuer-not-trust-anchor", depth)
@@ -1153,6 +1191,9 @@ def _check_authority(p: dict, e: dict, approver: dict, ctx: _Ctx, depth: int) ->
     org, role = fields
     if p.get("iss") != org:
         raise _Fail("issuer-not-organisation", depth)
+    unvouched = _unvouched_member_of(p, org, ctx.ta, ctx.programme_dids)
+    if unvouched is not None:
+        raise _Fail("member-of-not-vouched", depth, unvouched)
 
     if e["kind"] == "endorsement":
         if (
@@ -1241,7 +1282,12 @@ def _context(
     max_depth: int,
     member_vcts: Iterable[str] | None,
     organisation_vcts: Iterable[str] | None,
+    programme_dids: Iterable[str],
 ) -> _Ctx:
+    _check_bound("max_depth", max_depth)
+    if now is not None:
+        _check_bound("now", now)
+    programme_dids = frozenset(programme_dids)
     try:
         ta_doc = _resolve_exact(resolve_did, trust_anchor_did)
     except Exception as err:
@@ -1260,6 +1306,7 @@ def _context(
             resolve_did=resolve_did,
             member_vcts=vcts,
             trust_anchor_document=ta_doc,
+            programme_dids=programme_dids,
         )
     except Exception as err:  # the log is untrusted input: never crash on it
         detail = (
@@ -1281,6 +1328,7 @@ def _context(
         organisation_vcts=tuple(
             ORGANISATION_VCTS if organisation_vcts is None else organisation_vcts
         ),
+        programme_dids=frozenset(programme_dids),
     )
 
 
@@ -1294,13 +1342,17 @@ def verify_evidence_chain(
     max_depth: int = DEFAULT_MAX_EVIDENCE_DEPTH,
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
+    programme_dids: Iterable[str] = (),
 ) -> EvidenceChainResult:
     """Verify a credential's evidence chain up to the trust anchor.
 
     *issuer_jwt* is the issuer JWT or the whole SD-JWT (disclosures are not
     needed). Checks issuer signatures, WebAuthn assertions (single or batched)
     and authority. It does not check the expiry or revocation of the credential
-    or of any approver credential.
+    or of any approver credential. *programme_dids* lists the DIDs a member
+    credential may name in ``memberOf`` after its organisation (spec §4.3 step
+    7); the trust anchor DID never counts as one. Raises :class:`ValueError`
+    when *max_depth* or *now* is not a non-negative integer.
     """
     try:
         ctx = _context(
@@ -1311,12 +1363,9 @@ def verify_evidence_chain(
             max_depth,
             member_vcts,
             organisation_vcts,
+            programme_dids,
         )
-        try:
-            _, payload = verify_did_signed_jwt(issuer_jwt, resolve_did=resolve_did)
-        except ValueError as err:
-            reason, detail = (err.args + (None,))[:2]
-            raise _Fail(reason, 0, detail) from err
+        payload = _verify_issuer_jwt(issuer_jwt, resolve_did, 0)
         return EvidenceChainResult(
             ok=True, approvers=_verify_payload_chain(payload, ctx, 0)
         )
@@ -1335,6 +1384,7 @@ def verify_evidence_for_payload(
     max_depth: int = DEFAULT_MAX_EVIDENCE_DEPTH,
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
+    programme_dids: Iterable[str] = (),
 ) -> EvidenceChainResult:
     """The issuer's check before it signs: *evidence* against the unsigned
     *payload* (without an ``evidence`` member), with the approver credential's
@@ -1356,6 +1406,7 @@ def verify_evidence_for_payload(
             max_depth,
             member_vcts,
             organisation_vcts,
+            programme_dids,
         )
         approvers = _verify_payload_chain(
             {**payload, "evidence": [evidence]}, ctx, 0, unsigned=True
@@ -1365,24 +1416,54 @@ def verify_evidence_for_payload(
         return f.result
 
 
+def _check_instruction_authority(target: dict, approver: dict, ctx: _Ctx) -> None:
+    """Spec §4.3, for an instruction: a trust anchor admin, an admin of the
+    target's issuer, or the target's holder acting in that issuer."""
+    if _is_ta_admin(approver, ctx):
+        return
+    if approver["memberOf"] == target.get("iss") and (
+        approver["role"] == "admin" or approver["sub"] == target.get("sub")
+    ):
+        return
+    raise _Fail("approver-not-authorised", 0)
+
+
 def verify_instruction_evidence(
     instruction: Any,
     evidence: Any,
     *,
+    target_credential: str,
     resolve_did: ResolveDid,
     resolve_key_log: ResolveKeyLog,
     trust_anchor_did: str,
     now: int | None = None,
+    max_age: int = DEFAULT_INSTRUCTION_MAX_AGE,
+    nonce_seen: NonceSeen | None = None,
     max_depth: int = DEFAULT_MAX_EVIDENCE_DEPTH,
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
+    programme_dids: Iterable[str] = (),
 ) -> EvidenceChainResult:
-    """Evidence for an action that is not an issuance (``haven:RevokeCredential``).
+    """Evidence for an action that is not an issuance (``haven:RevokeCredential``),
+    spec §4.3 "For an instruction".
 
-    Steps 2–6 against the digest of the instruction as received, the approver
-    must be the instruction's ``actor``, and the approver credential's chain is
-    verified up to the trust anchor. Who may revoke what is the caller's policy.
+    *target_credential* is the issuer JWT (or SD-JWT) of the credential the
+    instruction names; its own evidence chain must verify
+    (``instruction-target-invalid``), and its ``jti`` and a
+    ``credentialStatus`` entry ``id`` must equal the instruction's
+    ``credential`` and ``entry``. ``issuedAt`` must lie
+    within *max_age* seconds before *now* (and at most 60 s after it). The
+    approver must be the instruction's ``actor`` and a trust anchor admin, an
+    admin of the target's issuer, or the target's holder in that issuer; the
+    approver credential's chain is verified up to the trust anchor.
+    *nonce_seen* is called last, once every other check passed; when it
+    returns true the result is ``nonce-replayed``. Without it, replay is not
+    checked. Raises :class:`ValueError` when *max_age*, *max_depth* or *now* is
+    not a non-negative integer.
     """
+    _check_bound("max_age", max_age)
+    if now is not None:
+        _check_bound("now", now)
     try:
         instr = _parse_instruction(instruction)
         e = _parse_evidence(evidence, 0)
@@ -1390,6 +1471,11 @@ def verify_instruction_evidence(
             raise _Fail("malformed-evidence", 0, "instructions take approval evidence")
         if e["approver"]["sub"] != instr["actor"]:
             raise _Fail("approver-mismatch", 0, "approver is not the actor")
+        now = int(time.time()) if now is None else now
+        if instr["issuedAt"] > now + _CLOCK_SKEW_SECONDS:
+            raise _Fail("issued-in-future", 0)
+        if instr["issuedAt"] < now - max_age:
+            raise _Fail("instruction-expired", 0)
         ctx = _context(
             resolve_did,
             resolve_key_log,
@@ -1398,13 +1484,34 @@ def verify_instruction_evidence(
             max_depth,
             member_vcts,
             organisation_vcts,
+            programme_dids,
         )
+        try:
+            target = _verify_issuer_jwt(target_credential, resolve_did, 0)
+            _verify_payload_chain(target, ctx, 0)
+        except _Fail as err:
+            raise _Fail(
+                "instruction-target-invalid",
+                0,
+                f"{err.result.reason} at depth {err.result.depth}",
+            ) from err
+        statuses = target.get("credentialStatus")
+        if target.get("jti") != instr["credential"] or not (
+            isinstance(statuses, list)
+            and any(
+                isinstance(s, dict) and s.get("id") == instr["entry"] for s in statuses
+            )
+        ):
+            raise _Fail("instruction-target-mismatch", 0)
         approver, approver_credential = _verify_assertion(
             e, _challenge(instruction, e, 0), instr["issuedAt"], ctx, 0
         )
+        _check_instruction_authority(target, approver, ctx)
         approvers = [Approver(approver["sub"], approver["memberOf"], approver["via"])]
         if approver_credential is not None:
             approvers += _verify_payload_chain(approver_credential, ctx, 1)
+        if nonce_seen is not None and nonce_seen(instr["nonce"]):
+            raise _Fail("nonce-replayed", 0)
         return EvidenceChainResult(ok=True, approvers=approvers)
     except _Fail as f:
         return f.result
@@ -1476,6 +1583,12 @@ Examples:
         "--trust-anchor", required=True, help="Trusted trust anchor DID"
     )
     verify_p.add_argument("--now", type=int, help="Verification time (epoch seconds)")
+    verify_p.add_argument(
+        "--programme-did",
+        action="append",
+        default=[],
+        help="A programme DID member credentials may list in memberOf (repeatable)",
+    )
 
     args = parser.parse_args()
     if args.command is None:
@@ -1493,6 +1606,7 @@ Examples:
             resolve_key_log=_load_key_logs(Path(args.key_logs)),
             trust_anchor_did=args.trust_anchor,
             now=args.now,
+            programme_dids=args.programme_did,
         )
         print(json.dumps(result.to_dict(), indent=2))
         if not result.ok:

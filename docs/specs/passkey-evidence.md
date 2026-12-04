@@ -1,6 +1,6 @@
 # Passkey Evidence Specification
 
-**Version**: 1.1.0
+**Version**: 2.0.0
 **Status**: Draft
 **Evidence type**: `HavenWebAuthnEvidence` (version 1)
 **Implementations**: `harbour.evidence` / `harbour.merkle` (Python),
@@ -66,7 +66,11 @@ Credentials are SD-JWT VCs ([SD-JWT-VC]) with the issuer JWT header
 credentials carry `memberOf`, `role` (`admin` or `member`) and
 `authenticators` (the person's passkeys, `[{ "credentialId", "jwk" }]`) in the
 clear. `memberOf` is the organisation DID, or an array whose first element is
-the organisation DID.
+the organisation DID. The first entry is the organisation the evidence vouches
+for. Further entries of a member credential name programmes (for example
+`did:web:<host>:programs:<slug>`) and are accepted only when the verifier lists
+them (§4.3 step 7); an organisation credential is vouched for as a whole by the
+trust anchor admin who approved it.
 
 | Family | `vct` values (default profile) |
 |--------|------------------------------|
@@ -159,8 +163,14 @@ bytes, so for single-payload evidence it equals `digest(p)`.
 ### 4.3 Verifying an evidence chain
 
 Inputs: the issuer JWT of the credential, the trust anchor DID the verifier
-trusts, a DID resolver, the key log of the trust anchor (§4.5), and the current
-time. Resolve the trust anchor document and read its `HavenWebAuthnRelyingParty`
+trusts, a DID resolver, the key log of the trust anchor (§4.5), the current
+time, and the programme DIDs the verifier accepts as further `memberOf` entries
+of a member credential (`programme_dids` / `programmeDids`, empty by default).
+Numeric options (the depth limit, the current time, an instruction's maximum
+age) MUST be non-negative integers; an implementation rejects any other value,
+`NaN` and `null` included, as a usage error (`ValueError` / `RangeError`)
+before it verifies anything. Resolve the trust anchor document and read its
+`HavenWebAuthnRelyingParty`
 service (`relying-party-missing` when absent), then fetch the key log and
 replay it: a log that cannot be fetched fails with `key-log-unavailable`, a log
 that fails the chain check with `key-log-invalid`, all at depth 0. Start at
@@ -192,10 +202,12 @@ depth 0 with the credential as `P`.
       be `P.iat` (for an instruction, `issuedAt`) and look up
       `E.credentialId` in `keysAt(T)` of the key log (§4.5). The trust anchor
       document is not consulted.
-      - If found, its `jwk` is the key. `E.approver` MUST equal
-        `{ sub: <its sub>, memberOf: <ta>, role: "admin" }`, otherwise
-        `approver-mismatch`. The approver is a trust anchor admin, reported as
-        `{ sub, memberOf: <ta>, via: "trust-anchor" }`.
+      - If found, its `jwk` is the key and its `sub` is the person the key log
+        seated with it (§4.5). `E.approver.memberOf` MUST be the trust anchor
+        DID and `E.approver.role` MUST be `admin`, otherwise
+        `approver-mismatch`; then `E.approver.sub` MUST equal that `sub`,
+        otherwise `approver-sub-mismatch`. The approver is a trust anchor
+        admin, reported as `{ sub, memberOf: <ta>, via: "trust-anchor" }`.
       - **Bootstrap rule**, the only self-approval. If not found, the key is
         the `jwk` of the entry of `P.authenticators` whose `credentialId`
         equals `E.credentialId` when all of these hold: `P` is a trust anchor
@@ -207,8 +219,10 @@ depth 0 with the credential as `P`.
         admin key was active when it was appended. The issuer's pre-signing
         check (below) has no entry yet; it requires instead that no admin key
         is active at `T` nor at the current time, which is what the entry it
-        is about to append will have to satisfy. `E.approver` MUST then equal
-        `{ sub: P.sub, memberOf: <ta>, role: "admin" }`, otherwise
+        is about to append will have to satisfy. A self-approval whose
+        `E.approver.sub` is not `P.sub` therefore finds no key
+        (`approver-key-not-found`); `E.approver.memberOf` MUST then be the
+        trust anchor DID and `E.approver.role` MUST be `admin`, otherwise
         `approver-mismatch`. The rule admits the first trust anchor admin and
         a re-bootstrap after every admin key was lost, nothing else: while any
         admin key is active, self-approval fails, and so does a self-approval
@@ -236,7 +250,10 @@ depth 0 with the credential as `P`.
    - Organisation credential: `P.iss` MUST be the trust anchor DID and the
      approver a trust anchor admin. Endorsements are not allowed.
    - Member credential of organisation `org` (the first `memberOf` entry):
-     `P.iss` MUST equal `org`. The approver MUST be an admin. When `org` is
+     `P.iss` MUST equal `org`. Every further `memberOf` entry MUST equal `org`
+     or be one of the verifier's programme DIDs, otherwise
+     `member-of-not-vouched`; the trust anchor DID is never a programme DID,
+     even when the caller lists it. The approver MUST be an admin. When `org` is
      the trust anchor itself, only a trust anchor admin may approve.
      Otherwise the approver MUST be an admin whose organisation is `org`, or
      a trust anchor admin when `P.role` is `admin`. A trust anchor admin
@@ -263,10 +280,48 @@ The result is `{ ok: true, approvers }` with one entry
 first, or `{ ok: false, reason, depth }`. Chain verification does not check the
 expiry or revocation of `P` itself.
 
-For an **instruction**, run steps 2 to 6 against `challenge(instruction, E)`,
-require `E.kind = approval` and `E.approver.sub = actor`, and verify the
-approver credential's own chain from step 1. Which approvers may revoke which
-credential is the caller's policy.
+For an **instruction** (`verify_instruction_evidence` /
+`verifyInstructionEvidence`), the inputs also include the target credential
+`C`, the issuer JWT of the credential the instruction names, a maximum age
+(`max_age` / `maxAge`, in seconds, default 600) and an optional nonce hook
+(`nonce_seen` / `nonceSeen`). In this order:
+
+1. Require a well-formed instruction (`malformed-instruction`) and evidence
+   with `E.kind = approval` (`malformed-evidence`), and
+   `E.approver.sub = actor` (`approver-mismatch`).
+2. Freshness against the current time `now`: `issuedAt` MUST NOT exceed
+   `now + 60` (`issued-in-future`) and MUST NOT be below `now - max_age`
+   (`instruction-expired`). A caller that re-verifies an old instruction, for
+   an audit, passes the time it acted on it as `now`.
+3. Resolve the trust anchor document and replay the key log as for a
+   credential.
+4. Verify `C` as a credential with the same inputs, programme DIDs included:
+   its issuer JWT (step 1) and its own evidence chain up to the trust anchor
+   (steps 2 to 8). Any failure is `instruction-target-invalid`, with the
+   inner reason and depth as detail. A target forged with the signing key
+   alone therefore cannot lend its `iss` or `sub` to step 6. Then require
+   `C.jti` to equal `credential` and one entry of `C.credentialStatus` to
+   have `id` equal to `entry`, otherwise `instruction-target-mismatch`. A
+   verifier cannot tell whether that entry is the one the issuer allocated to
+   `C`; the revocation registry operator, which allocated it, MUST check that
+   before it revokes.
+5. Run steps 2 to 6 against `challenge(instruction, E)` with `issuedAt` as the
+   anchor time.
+6. Authority: the approver MUST be a trust anchor admin (as in step 7), an
+   admin whose organisation is `C.iss`, or the holder of `C` acting in that
+   organisation (`E.approver.sub = C.sub` and organisation `C.iss`), otherwise
+   `approver-not-authorised`. A person's own passkey therefore revokes their
+   own credential, and a credential of another organisation that carries the
+   same `sub` does not.
+7. Verify the approver credential's own chain from step 1 at depth 1.
+8. Replay: when the caller supplies the nonce hook, the verifier calls it once
+   with `nonce`, after every other check passed, and fails with
+   `nonce-replayed` when it answers that the nonce was seen. The hook is the
+   caller's replay store; it SHOULD record the nonce in the same atomic step.
+   **When the caller supplies no hook, the verifier does not check replay at
+   all**, and a valid instruction verifies as often as it is presented within
+   `max_age`. A caller that acts on instructions (the revocation registry
+   operator) MUST supply the hook or keep its own replay store.
 
 **Before signing**, an issuer runs the same checks on the unsigned payload
 with `evidence: [E]` added (`verify_evidence_for_payload` /
@@ -284,11 +339,12 @@ results compare across runtimes:
 | 2 | `client-data-invalid`, `digest-mismatch`, `cross-origin` |
 | 3 | `relying-party-missing`, `origin-not-allowed` |
 | 4 | `authenticator-data-invalid`, `rp-id-hash-mismatch`, `user-not-present`, `user-not-verified` |
-| 5 | `approver-credential-missing`, `approver-credential-not-member`, `approver-credential-out-of-window`, `approver-key-not-found`, `approver-mismatch` |
+| 5 | `approver-credential-missing`, `approver-credential-not-member`, `approver-credential-out-of-window`, `approver-key-not-found`, `approver-mismatch`, `approver-sub-mismatch` |
 | 6 | `bad-webauthn-signature`, `unsupported-alg` |
-| 7 | `approver-not-admin`, `approver-wrong-organisation`, `approver-not-trust-anchor`, `issuer-not-organisation`, `issuer-not-trust-anchor`, `endorsement-subject-mismatch`, `endorsement-payload-mismatch` |
+| 7 | `approver-not-admin`, `approver-wrong-organisation`, `approver-not-trust-anchor`, `issuer-not-organisation`, `issuer-not-trust-anchor`, `member-of-not-vouched`, `endorsement-subject-mismatch`, `endorsement-payload-mismatch` |
 | 8 | `depth-exceeded` |
 | Key log (§4.5), before step 1 | `key-log-unavailable` (fetch or resolution failed), `key-log-invalid` (chain, signature, evidence or shape of the log) |
+| Instruction (§4.3, its steps 2, 4, 6 and 8) | `issued-in-future`, `instruction-expired`, `instruction-target-invalid`, `instruction-target-mismatch`, `approver-not-authorised`, `nonce-replayed` |
 
 `depth` is 0 for the credential itself and *n* for the *n*-th approver
 credential down the chain. Key log failures are reported at depth 0.
@@ -328,6 +384,14 @@ with `material` one of
 `at` is the time the event took effect, in epoch seconds. `kind` repeats
 `material.kind`; the two MUST agree.
 
+A `credential` entry names the person whose passkeys it adds: the `sub` of the
+logged credential. The replay binds every `credentialId` of its
+`authenticators` to that `sub`, a `credentialId` belongs to one `sub` across
+the whole log (chain check 2), and §4.3 step 5.1 accepts an approval with such
+a passkey only for `E.approver.sub` equal to that `sub`. The audit trail of a
+trust anchor approval therefore names the person the log seated, not a label
+the issuer chose.
+
 **Chain check.** Any violation fails the whole verification with
 `key-log-invalid`:
 
@@ -338,7 +402,9 @@ with `material` one of
 2. A `credential` entry's `jwt` is an issuer JWT with one trailing `~`. It
    verifies as in §4.3 step 1 against the trust anchor's `assertionMethod`
    key named by its `kid`, and its payload has `iss` the trust anchor, a member
-   `vct`, `memberOf` resolving to the trust anchor, `role`, `sub`, `jti`,
+   `vct`, `memberOf` whose first entry is the trust anchor DID and whose
+   further entries are the trust anchor DID or programme DIDs the verifier
+   lists (as in §4.3 step 7), `role`, `sub`, `jti`,
    integer `iat` and `exp`, `authenticators`, and exactly one evidence object
    `E`. `iat` MUST NOT exceed the entry's `at`. The `jti` MUST NOT have been
    logged before, and no `credentialId` in `authenticators` may already belong
@@ -493,11 +559,23 @@ a `position` of `left` or `right`; anything else fails with
   evidence or by a non-admin, an entry before its `iat`), and negative cases
   (tampered
   payloads and signatures, wrong approvers, origins and flags, malformed
-  paths), with at least one case for every failure reason in §4.4. A case
-  may carry its own `didDocuments`, `keyLogs` or `maxDepth`, which replace
-  the shared documents, the top-level key log map and the default depth
-  limit for that case. Both runtimes must return the same `ok`, `approvers`,
-  `reason` and `depth` for every case.
+  paths), secondary `memberOf` entries (a listed programme, an unlisted one,
+  the trust anchor DID listed as a programme, an organisation credential with
+  programme entries), the `sub` binding of key log passkeys, and revocation
+  instructions by the holder, an organisation admin, a trust anchor admin, a
+  plain member, another organisation's admin and a namesake in another
+  organisation, stale, future, mismatched, replayed or with a target forged
+  with the signing key alone; logged admin credentials with an unlisted and a
+  listed further `memberOf` entry, with at least one case
+  for every failure reason in §4.4. The top-level `programmeDids` lists the
+  programme DIDs every case passes. A case may carry its own `didDocuments`,
+  `keyLogs`, `maxDepth` or `programmeDids`, which replace the shared
+  documents, the top-level key log map, the default depth limit and the
+  top-level programme DIDs for that case. An instruction case carries its
+  `targetCredential`, and may carry `maxAge` and `seenNonces` (the nonces the
+  caller's replay store holds; the case passes a nonce hook only when present).
+  Both runtimes must return the same `ok`, `approvers`, `reason` and `depth`
+  for every case.
 - `tests/fixtures/evidence/merkle-vectors.json`: known answers for the tree,
   batch sizes 1 to 9.
 

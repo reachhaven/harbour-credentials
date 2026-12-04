@@ -61,6 +61,7 @@ export {
   MEMBER_VCTS,
   ORGANISATION_VCTS,
   DEFAULT_MAX_EVIDENCE_DEPTH,
+  DEFAULT_INSTRUCTION_MAX_AGE,
   payloadDigest,
   evidenceChallenge,
   passkeyVmId,
@@ -84,6 +85,8 @@ export {
   type EvidenceApprover,
   type EvidenceChainResult,
   type EvidenceOptions,
+  type InstructionEvidenceOptions,
+  type NonceSeen,
   type HavenWebAuthnEvidence,
 } from "./evidence.js";
 

@@ -71,6 +71,8 @@ MEMBER_VCT = "haven:MemberCredential"
 ORGANISATION_VCT = "haven:OrganisationCredential"
 ASCS_USER_VCT = "simpulseid:UserCredential"
 INSTRUCTION_CONTEXT = "https://schema.reachhaven.com/instructions/v1"
+PROGRAMME = f"did:web:{HOST}:programs:example-programme"
+PROGRAMME_DIDS = [PROGRAMME]
 
 
 def _jwk(public_key) -> dict[str, str]:
@@ -572,10 +574,11 @@ def generate() -> dict[str, Any]:
         did_documents: dict[str, dict] | None = None,
         key_logs: dict[str, list] | None = None,
         max_depth: int | None = None,
+        programme_dids: list[str] | None = None,
     ) -> None:
-        """*did_documents*, *key_logs* and *max_depth* replace the shared DID
-        documents, the top-level ``keyLogs`` and the default depth limit for
-        this case only."""
+        """*did_documents*, *key_logs*, *max_depth* and *programme_dids* replace
+        the shared DID documents, the top-level ``keyLogs``, the default depth
+        limit and the top-level ``programmeDids`` for this case only."""
         docs = tenant.docs if did_documents is None else did_documents
         result = verify_evidence_chain(
             sd_jwt,
@@ -587,6 +590,7 @@ def generate() -> dict[str, Any]:
             ),
             trust_anchor_did=ta,
             now=NOW,
+            programme_dids=PROGRAMME_DIDS if programme_dids is None else programme_dids,
             **({} if max_depth is None else {"max_depth": max_depth}),
         )
         case: dict[str, Any] = {
@@ -601,28 +605,48 @@ def generate() -> dict[str, Any]:
             case["keyLogs"] = key_logs
         if max_depth is not None:
             case["maxDepth"] = max_depth
+        if programme_dids is not None:
+            case["programmeDids"] = programme_dids
         cases.append(case)
 
     def instruction_case(
-        name: str, description: str, instruction: dict, evidence: dict
+        name: str,
+        description: str,
+        instruction: dict,
+        evidence: dict,
+        target: str,
+        *,
+        max_age: int | None = None,
+        seen_nonces: list[str] | None = None,
     ) -> None:
+        """*target* is the credential the instruction names; *max_age* and
+        *seen_nonces* (the nonces the caller's replay store holds) are the
+        case's ``maxAge`` and ``seenNonces``."""
         result = verify_instruction_evidence(
             instruction,
             evidence,
+            target_credential=target,
             resolve_did=tenant.resolve_did,
             resolve_key_log=tenant.resolve_key_log,
             trust_anchor_did=ta,
             now=NOW,
+            programme_dids=PROGRAMME_DIDS,
+            nonce_seen=None if seen_nonces is None else seen_nonces.__contains__,
+            **({} if max_age is None else {"max_age": max_age}),
         )
-        cases.append(
-            {
-                "name": name,
-                "description": description,
-                "instruction": instruction,
-                "evidence": evidence,
-                "expected": result.to_dict(),
-            }
-        )
+        case: dict[str, Any] = {
+            "name": name,
+            "description": description,
+            "instruction": instruction,
+            "evidence": evidence,
+            "targetCredential": target,
+            "expected": result.to_dict(),
+        }
+        if max_age is not None:
+            case["maxAge"] = max_age
+        if seen_nonces is not None:
+            case["seenNonces"] = seen_nonces
+        cases.append(case)
 
     # --- single approvals -------------------------------------------------
 
@@ -644,6 +668,25 @@ def generate() -> dict[str, Any]:
         "ok": True,
         "approvers": [{"sub": by_ta["sub"], "memberOf": ta, "via": "trust-anchor"}],
     }
+    programme_prepared, programme_disclosures = tenant.prepare_organisation(
+        acme, "Acme GmbH"
+    )
+    programme_payload = {
+        **programme_prepared,
+        "vct": "simpulseid:AscsBaseMembershipCredential",
+        "memberOf": [
+            ta,
+            f"did:web:{HOST}:programs:base",
+            f"did:web:{HOST}:programs:envited",
+        ],
+    }
+    credential_case(
+        "organisation-memberof-programmes",
+        "A programme membership (organisation vct) whose memberOf lists the trust anchor and unlisted "
+        "programmes: a trust anchor admin vouches for the whole organisation credential.",
+        tenant.issue((programme_payload, programme_disclosures), ta_admin, by_ta)[1],
+    )
+    assert cases[-1]["expected"]["ok"], cases[-1]["expected"]
     credential_case(
         "organisation-admin",
         "Admin credential of another organisation, approved by a trust anchor admin (seating its admin).",
@@ -667,9 +710,28 @@ def generate() -> dict[str, Any]:
             "member",
             by(acme_admin),
             vct=ASCS_USER_VCT,
-            member_of=[acme, f"did:web:{HOST}:programs:example-programme"],
+            member_of=[acme, PROGRAMME],
         ).sd_jwt,
     )
+    credential_case(
+        "memberof-unlisted-programme",
+        "memberOf names a second DID that is neither the organisation nor a listed programme (step 7).",
+        person(
+            acme,
+            "member",
+            by(acme_admin),
+            member_of=[acme, f"did:web:{HOST}:programs:unlisted"],
+        ).sd_jwt,
+    )
+    assert cases[-1]["expected"]["reason"] == "member-of-not-vouched"
+    credential_case(
+        "memberof-trust-anchor-secondary",
+        "An organisation admin adds the trust anchor DID as a second memberOf entry; "
+        "listing it as a programme does not make it one.",
+        person(acme, "member", by(acme_admin), member_of=[acme, ta]).sd_jwt,
+        programme_dids=[PROGRAMME, ta],
+    )
+    assert cases[-1]["expected"]["reason"] == "member-of-not-vouched"
     updated = {k: v for k, v in member.payload.items() if k != "evidence"}
     updated.update(
         authenticators=[
@@ -690,7 +752,7 @@ def generate() -> dict[str, Any]:
     changes = {
         "vct": {**updated, "vct": ASCS_USER_VCT},
         "expiry": {**updated, "exp": updated["exp"] + DAY},
-        "membership": {**updated, "memberOf": [acme, other]},
+        "membership": {**updated, "memberOf": [acme, PROGRAMME]},
         "cnf": {**updated, "cnf": {"jwk": SoftAuthenticator().jwk}},
         "status": {**updated, "credentialStatus": []},
         "disclosures": {**updated, "_sd": []},
@@ -855,7 +917,7 @@ def generate() -> dict[str, Any]:
         "credential": member.payload["jti"],
         "entry": member.payload["credentialStatus"][0]["id"],
         "actor": acme_admin.payload["sub"],
-        "issuedAt": NOW - DAY,
+        "issuedAt": NOW - 60,
         "nonce": "n-0001",
     }
     [(_, _, revoke_evidence)] = tenant.approve_batch(
@@ -866,6 +928,7 @@ def generate() -> dict[str, Any]:
         "haven:RevokeCredential approved by the organisation admin.",
         instruction,
         revoke_evidence,
+        member.sd_jwt,
     )
     wrong_actor = {**instruction, "actor": member.payload["sub"]}
     [(_, _, wrong_actor_evidence)] = tenant.approve_batch(
@@ -876,7 +939,148 @@ def generate() -> dict[str, Any]:
         "Instruction whose actor is not the approver.",
         wrong_actor,
         wrong_actor_evidence,
+        member.sd_jwt,
     )
+
+    def revoke(approve: tuple, target: Person, **changes: Any) -> tuple[dict, dict]:
+        """A revocation of *target* by *approve*, the instruction and its evidence."""
+        instr = {
+            **instruction,
+            "credential": target.payload["jti"],
+            "entry": target.payload["credentialStatus"][0]["id"],
+            "actor": approve[1]["sub"],
+            **changes,
+        }
+        [(_, _, ev)] = tenant.approve_batch([(instr, [])], *approve)
+        return instr, ev
+
+    def expect_instruction(reason: str | None) -> None:
+        got = cases[-1]["expected"]
+        if reason is None:
+            assert got["ok"], (cases[-1]["name"], got)
+        else:
+            assert (got.get("reason"), got.get("depth")) == (reason, 0), (
+                cases[-1]["name"],
+                got,
+            )
+
+    instruction_case(
+        "revoke-instruction-by-holder",
+        "The holder revokes their own credential with their own passkey and credential.",
+        *revoke(by(member), member),
+        member.sd_jwt,
+    )
+    expect_instruction(None)
+    instruction_case(
+        "revoke-instruction-by-trust-anchor-admin",
+        "A trust anchor admin (key log passkey, step 5.1) revokes a member credential of an organisation.",
+        *revoke((ta_admin, by_ta), member),
+        member.sd_jwt,
+    )
+    expect_instruction(None)
+    colleague = person(acme, "member", by(acme_admin))
+    instruction_case(
+        "revoke-instruction-by-member",
+        "Another plain member of the organisation revokes a colleague's credential.",
+        *revoke(by(colleague), member),
+        member.sd_jwt,
+    )
+    expect_instruction("approver-not-authorised")
+    instruction_case(
+        "revoke-instruction-by-other-admin",
+        "The admin of another organisation revokes the credential.",
+        *revoke(by(other_admin), member),
+        member.sd_jwt,
+    )
+    expect_instruction("approver-not-authorised")
+    namesake = person(other, "member", by(other_admin), sub=member.payload["sub"])
+    instruction_case(
+        "revoke-instruction-holder-in-other-organisation",
+        "A credential of another organisation that carries the holder's sub does not make its "
+        "bearer the holder of this one.",
+        *revoke(by(namesake), member),
+        member.sd_jwt,
+    )
+    expect_instruction("approver-not-authorised")
+    victim = person(other, "member", by(other_admin))
+    forged_target = tenant.sign_raw(
+        {
+            **member.payload,
+            "jti": victim.payload["jti"],
+            "credentialStatus": victim.payload["credentialStatus"],
+            "evidence": [],
+        },
+        typ="dc+sd-jwt",
+    )
+    instruction_case(
+        "revoke-instruction-forged-target",
+        "With the signing key alone, a target that copies another organisation's credential "
+        "id and CRSet entry under the approver's own sub and organisation: the target's own "
+        "evidence chain does not verify.",
+        *revoke(by(member), victim),
+        forged_target,
+    )
+    expect_instruction("instruction-target-invalid")
+    stale = revoke(by(acme_admin), member, issuedAt=NOW - 601, nonce="n-stale")
+    instruction_case(
+        "revoke-instruction-expired",
+        "issuedAt lies more than the default maxAge (600 s) before the verification time.",
+        *stale,
+        member.sd_jwt,
+    )
+    expect_instruction("instruction-expired")
+    instruction_case(
+        "revoke-instruction-max-age",
+        "The same instruction verified with maxAge 3600.",
+        *stale,
+        member.sd_jwt,
+        max_age=3600,
+    )
+    expect_instruction(None)
+    instruction_case(
+        "revoke-instruction-in-future",
+        "issuedAt one hour after the verification time.",
+        *revoke(by(acme_admin), member, issuedAt=NOW + 3600),
+        member.sd_jwt,
+    )
+    expect_instruction("issued-in-future")
+    instruction_case(
+        "revoke-instruction-wrong-target",
+        "The target credential is not the one the instruction names.",
+        instruction,
+        revoke_evidence,
+        acme_admin.sd_jwt,
+    )
+    expect_instruction("instruction-target-mismatch")
+    instruction_case(
+        "revoke-instruction-wrong-entry",
+        "The instruction names the credential but the CRSet entry of another one.",
+        *revoke(
+            by(acme_admin),
+            member,
+            entry=acme_admin.payload["credentialStatus"][0]["id"],
+        ),
+        member.sd_jwt,
+    )
+    expect_instruction("instruction-target-mismatch")
+    instruction_case(
+        "revoke-instruction-nonce-unseen",
+        "The caller's replay store does not hold the nonce.",
+        instruction,
+        revoke_evidence,
+        member.sd_jwt,
+        seen_nonces=["n-0000"],
+    )
+    expect_instruction(None)
+    instruction_case(
+        "revoke-instruction-nonce-replayed",
+        "The caller's replay store already holds the nonce.",
+        instruction,
+        revoke_evidence,
+        member.sd_jwt,
+        seen_nonces=["n-0000", instruction["nonce"]],
+    )
+    expect_instruction("nonce-replayed")
 
     # --- batches --------------------------------------------------------------
 
@@ -885,11 +1089,13 @@ def generate() -> dict[str, Any]:
         tenant.prepare_member(acme, "member", SoftAuthenticator()) for _ in range(3)
     ]
     approved = tenant.approve_batch(members, *by(acme_admin))
+    batch_tokens = []
     for i, (p, d, e) in enumerate(approved):
+        batch_tokens.append(tenant.sign(p, d, [e]))
         credential_case(
             f"batch-3-member-{i}",
             f"Member {i} of a batch of three approved with one organisation admin tap.",
-            tenant.sign(p, d, [e]),
+            batch_tokens[-1],
         )
 
     orgs = [
@@ -909,10 +1115,10 @@ def generate() -> dict[str, Any]:
         **instruction,
         "credential": member0["jti"],
         "entry": member0["credentialStatus"][0]["id"],
-        "issuedAt": NOW - 10 * DAY,
+        "issuedAt": NOW - 60,
         "nonce": "n-batch-0001",
     }
-    newcomer = tenant.prepare_member(acme, "member", SoftAuthenticator())
+    newcomer = tenant.prepare_member(acme, "member", SoftAuthenticator(), iat=NOW - 60)
     mixed = tenant.approve_batch([newcomer, (batch_instruction, [])], *by(acme_admin))
     credential_case(
         "mixed-batch-credential",
@@ -924,6 +1130,7 @@ def generate() -> dict[str, Any]:
         "The revocation instruction of the mixed batch.",
         batch_instruction,
         mixed[1][2],
+        batch_tokens[0],
     )
 
     # --- negative batches -----------------------------------------------------
@@ -1239,6 +1446,7 @@ def generate() -> dict[str, Any]:
         "A revocation instruction without nonce.",
         {k: v for k, v in instruction.items() if k != "nonce"},
         revoke_evidence,
+        member.sd_jwt,
     )
     expect("malformed-instruction")
 
@@ -1453,7 +1661,14 @@ def generate() -> dict[str, Any]:
         "A trust anchor admin key whose evidence names another subject.",
         keyed_org(ta_admin, {**by_ta, "sub": f"urn:uuid:{uuid.uuid4()}"}, 1),
     )
-    assert cases[-1]["expected"]["reason"] == "approver-mismatch"
+    assert cases[-1]["expected"]["reason"] == "approver-sub-mismatch"
+    credential_case(
+        "key-log-approver-sub-of-other-admin",
+        "A trust anchor admin passkey whose evidence names another seated admin: the key log "
+        "binds each passkey to the sub of the credential entry that added it.",
+        keyed_org(ta_admin, two_keys.approver(), 1),
+    )
+    assert cases[-1]["expected"]["reason"] == "approver-sub-mismatch"
     document_only = SoftAuthenticator()
     tenant.add_trust_anchor_passkey(document_only)
     credential_case(
@@ -1662,6 +1877,28 @@ def generate() -> dict[str, Any]:
         ),
     )
     expect_log_invalid()
+
+    def seat_with_member_of(member_of: list[str]) -> dict[str, list]:
+        prepared = tenant.prepare_member(
+            ta, "admin", SoftAuthenticator(), iat=NOW - DAY, member_of=member_of
+        )
+        jwt = issuer_jwt(tenant.issue(prepared, *by_genesis)[1])
+        return with_entry({"kind": "credential", "jwt": jwt}, NOW - DAY + 60)
+
+    credential_case(
+        "key-log-credential-unvouched-memberof",
+        "A logged admin credential whose memberOf adds an organisation after the trust anchor.",
+        acme_org,
+        key_logs=seat_with_member_of([ta, acme]),
+    )
+    expect_log_invalid()
+    credential_case(
+        "key-log-credential-programme-memberof",
+        "A logged admin credential whose memberOf adds a listed programme after the trust anchor.",
+        acme_org,
+        key_logs=seat_with_member_of([ta, PROGRAMME]),
+    )
+    expect_ok()
     credential_case(
         "key-log-logged-before-iat",
         "A credential entry whose at lies before the credential's iat.",
@@ -1812,6 +2049,7 @@ def generate() -> dict[str, Any]:
         "trustAnchorDid": ta,
         "didDocuments": tenant.docs,
         "keyLogs": tenant.key_logs,
+        "programmeDids": PROGRAMME_DIDS,
         "digests": digests,
         "cases": cases,
     }
