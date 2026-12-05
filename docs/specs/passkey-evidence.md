@@ -54,6 +54,12 @@ A brand tenant publishes `did:web` documents under one host:
 | Trust anchor | `did:web:<host>:participants:<slug>` | Organisation credentials |
 | Organisation | `did:web:<host>:participants:<slug>` | Its members' credentials |
 
+These `did:web` identifiers belong to the tenant wallet, which serves every
+party from its own host; the `did:ethr` identifiers of
+[ADR-005](../decisions/005-did-ethr-migration.md) belong to the Gaia-X
+credential story (`examples/gaiax/`), and a `did:web` layer for that story is
+tracked in [#10](https://github.com/reachhaven/harbour-credentials/issues/10).
+
 Every one of these documents lists the tenant's signing keys under
 `assertionMethod` with ids `<did>#key-<RFC 7638 thumbprint>`. A person is
 identified by `sub = urn:uuid:<uuid>`, which is never resolved.
@@ -90,6 +96,16 @@ trust anchor admin who approved it.
 
 The implementations take these lists as parameters and use the ones above by
 default.
+
+**Privacy.** `authenticators` holds the person's passkey public keys and
+credential ids. Both are persistent device identifiers: every verifier that
+sees a member credential learns them, and any two credentials or presentations
+that list the same entry are linkable to the same device, across organisations
+and over time. They cannot be selectively disclosable: a credential embeds its
+approver's credential as a bare issuer JWT without disclosures (§4.1), and a
+verifier must find the approving key in `AC.authenticators` from that JWT
+alone (§4.3 step 5.2). In a disclosure the key would travel nowhere the chain
+reaches, and no approval by that person could be checked.
 
 ## 3. The payload digest
 
@@ -146,7 +162,14 @@ For an action that is not an issuance, `p` is an **instruction** object:
   approves a reissue of their own credential that only changes
   `authenticators`. For an endorsement `approver.role` is the person's own role.
 - `approverCredential` is omitted when the approver acts as a trust anchor
-  admin through a passkey of the trust anchor key log (§4.5). A trust anchor
+  admin through a passkey of the trust anchor key log (§4.5). When present it
+  is the approver's complete issuer JWT, so every verifier of a credential
+  learns its approver's `sub`, organisation, role, passkeys and other
+  always-disclosed claims, and those of every approver above them. Claims the
+  approver credential keeps selectively disclosable stay hidden, since the
+  disclosures are not embedded; issuers SHOULD therefore keep personal claims
+  of member credentials (names, email) disclosable. This exposure is the price
+  of a chain that verifies offline and without the approvers' cooperation. A trust anchor
   admin who also administers another organisation includes the member
   credential of that organisation to act for it.
 - `merklePath` is present only when one assertion approved several payloads
@@ -203,8 +226,8 @@ depth 0 with the credential as `P`.
 2. Decode `E.clientDataJSON` as UTF-8 JSON. Require `type` to be
    `webauthn.get`, `challenge` to equal `challenge(P, E)` (§4.2), and
    `crossOrigin` not to be `true`.
-3. Resolve the trust anchor document and read its `HavenWebAuthnRelyingParty`
-   service. Require the client data `origin` to be one of its `origins`.
+3. Require the client data `origin` to be one of the `origins` of the
+   `HavenWebAuthnRelyingParty` service read before step 1.
 4. Decode `E.authenticatorData`. Require at least 37 bytes, bytes 0 to 31 equal
    to SHA-256 of the UTF-8 `rpId`, and the flags byte 32 to have both user
    presence (`0x01`) and user verification (`0x04`) set. The signature counter
@@ -368,19 +391,19 @@ results compare across runtimes:
 
 | Step | Reasons |
 |------|---------|
+| Before step 1: trust anchor document, key log (§4.5) | `did-resolution-failed` (the trust anchor document), `relying-party-missing`, `key-log-unavailable` (fetch or resolution failed), `key-log-invalid` (chain, signature, evidence or shape of the log) |
 | 1 | `malformed-credential`, `unexpected-typ`, `unsupported-alg`, `did-resolution-failed`, `issuer-key-not-found`, `bad-issuer-signature`, `issued-in-future`, `unknown-vct`, `evidence-count`, `malformed-evidence`, `malformed-instruction` |
 | 2 | `client-data-invalid`, `digest-mismatch`, `cross-origin` |
-| 3 | `relying-party-missing`, `origin-not-allowed` |
+| 3 | `origin-not-allowed` |
 | 4 | `authenticator-data-invalid`, `rp-id-hash-mismatch`, `user-not-present`, `user-not-verified` |
 | 5 | `approver-credential-missing`, `approver-credential-not-member`, `approver-credential-out-of-window`, `approver-key-not-found`, `approver-mismatch`, `approver-sub-mismatch` |
 | 6 | `bad-webauthn-signature`, `unsupported-alg` |
 | 7 | `approver-not-admin`, `approver-wrong-organisation`, `approver-not-trust-anchor`, `issuer-not-organisation`, `issuer-not-trust-anchor`, `member-of-not-vouched`, `endorsement-subject-mismatch`, `endorsement-payload-mismatch` |
 | 8 | `depth-exceeded` |
-| Key log (§4.5), before step 1 | `key-log-unavailable` (fetch or resolution failed), `key-log-invalid` (chain, signature, evidence or shape of the log) |
 | Instruction (§4.3, its steps 2, 4, 6 and 8) | `issued-in-future`, `instruction-expired`, `instruction-target-invalid`, `instruction-target-mismatch`, `approver-not-authorised`, `nonce-replayed` |
 
 `depth` is 0 for the credential itself and *n* for the *n*-th approver
-credential down the chain. Key log failures are reported at depth 0.
+credential down the chain. Failures before step 1 are reported at depth 0.
 
 ### 4.5 The trust anchor key log
 

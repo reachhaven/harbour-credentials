@@ -369,6 +369,18 @@ class TestKeyLog:
         assert error.value.args[0] == "key-log-invalid"
 
 
+class TestPackageExports:
+    def test_evidence_and_merkle_are_exported(self):
+        import harbour
+        from harbour import evidence, merkle
+
+        for module, names in ((evidence, harbour._EVIDENCE), (merkle, harbour._MERKLE)):
+            assert set(names) <= set(module.__all__)
+            for name in names:
+                assert name in harbour.__all__, name
+                assert getattr(harbour, name) is getattr(module, name)
+
+
 class TestDer:
     def test_minimal_and_padded(self):
         r, s = 0x7F, 0x80
