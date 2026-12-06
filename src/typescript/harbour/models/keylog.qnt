@@ -1,20 +1,23 @@
 /// The trust anchor key log of docs/specs/passkey-evidence.md §4.5 and the trust anchor approvals it decides
 /// (§4.3 step 5.1). Spec roles only: the operator (holds every issuer signing key and writes the log, §1), trust
-/// anchor admins with passkeys, a recovery key holder, and a verifier that keeps the head it last accepted.
+/// anchor admins with passkeys, recovery key holders, a witness, and a verifier that keeps the head it last accepted.
 ///
 /// Every key log entry is abstract: a credential entry that seats an admin (`Seat`) or demotes one (`Demote`), a
-/// `revocation` entry (`Revoke`) and a `passkey_revoked` entry (`PkRev`). The JWT, the hash chain and the WebAuthn
-/// bytes are given: the operator recomputes any hash and signs any credential, but makes no passkey assertion for a
-/// key it does not hold. What the evidence of an entry says is `ev`; when its passkey really signed is `signedAt`.
+/// `revocation` entry (`Revoke`), a `passkey_revoked` entry (`PkRev`), and, with m-of-n approvals, a genesis entry
+/// that seats every founding admin at once (`Found`) and an entry that changes m (`Threshold`, new value in `m`). The JWT, the hash chain and the WebAuthn bytes are given: the
+/// operator recomputes any hash and signs any credential, but makes no passkey assertion for a key it does not hold.
+/// What the evidence of an entry says is `ev`, with the further evidence objects of a quorum in `co`; when its
+/// passkeys really signed is `signedAt`.
 module keyLog {
   type Key = { who: str, gen: int }
-  type Kind = Seat | Demote | Revoke | PkRev
+  type Kind = Seat | Demote | Revoke | PkRev | Found | Threshold
   /// The evidence an entry carries: a passkey assertion by `ByKey(k)`, the logged credential's own passkey
   /// (`SelfApproved`, the bootstrap of §4.5 chain check 2), none (`Unsigned`), or a recovery key named in the first
   /// entry (`ByRecovery(k)`, the proposed fix).
   type Ev = ByKey(Key) | SelfApproved | Unsigned | ByRecovery(Key)
   type Entry = {
-    kind: Kind, sub: str, key: Key, iat: int, at: int, exp: int, ev: Ev, signedAt: int, recovery: Set[Key]
+    kind: Kind, sub: str, key: Key, iat: int, at: int, exp: int, ev: Ev, co: Set[Ev], signedAt: int,
+    recovery: Set[Key], founders: Set[Key], m: int
   }
 
   /// When self-approval is accepted: `WhileEmpty` while no admin key is active at `iat` nor at `at` (2.0.0 §4.5
@@ -27,6 +30,26 @@ module keyLog {
   const CheckAtLogTime: bool
   /// Whether the verifier only accepts a log that extends the head it accepted before (§7, not in 2.0.0).
   const Pinning: bool
+  /// The trust anchor admins; the founders the genesis entry seats with `MultiSig`.
+  const TrustAnchorPeople: Set[str]
+  /// The recovery shareholders the first entry names.
+  const RecoveryHolders: Set[str]
+  /// Whether entries carry a list of evidence objects with a threshold and the genesis entry seats every founder (a
+  /// spec change: 2.0.0 allows one evidence object).
+  const MultiSig: bool
+  /// m: how many distinct passkeys approve the security layer's entries (genesis, recovery, changing m).
+  const Quorum: int
+  /// Whether seating, demoting and revoking a trust anchor admin needs `Quorum` approvals too; a passkey rotation
+  /// approved by the admin's own previous passkey needs one.
+  const QuorumAdminChanges: bool
+  /// Whether a witness cosigns the log heads (RFC 3161 time-stamping authority or a C2SP tlog-witness): it cosigns a
+  /// head only as a consistent extension of the head it cosigned before, at the time it is shown, and the verifier
+  /// takes an entry's `at` from the witness and accepts only the log the witness cosigned last.
+  const Witness: bool
+  /// How many former admins' passkeys the operator holds and can make approve one entry together.
+  const Colluders: int
+  /// Whether the operator also serves logs a verifier rejects, to show that a fork is detected.
+  const ShowForks: bool
   /// The last instant of the clock.
   const MaxTime: int
   /// Seconds of validity the issuer gives an admin credential, in clock steps.
@@ -36,12 +59,12 @@ module keyLog {
   /// How many logs the operator serves of its own making.
   const MaxOperatorMoves: int
 
-  val TrustAnchorPeople = Set("A1", "A2")
   val Operator = "X"
-  val RecoveryHolder = "R"
   val OperatorKey: Key = { who: Operator, gen: 0 }
-  val RecoveryKey: Key = { who: RecoveryHolder, gen: 0 }
+  val RecoveryKeys: Set[Key] = RecoveryHolders.map(r => { who: r, gen: 0 })
   val NoKey: Key = { who: "", gen: 0 }
+  /// A fixed order of the people, for the actions that pick the first approvers.
+  pure def rank(p: str): int = if (p == "A1" or p == "R1" or p == "R") 1 else if (p == "A2" or p == "R2") 2 else 3
 
   /// The clock; the issuer stamps `iat` and `at`, the operator may stamp any earlier instant.
   var now: int
@@ -56,6 +79,8 @@ module keyLog {
   var gen: str -> int
   /// What a verifier fetching the served log now shows; a function of the other variables, kept for the replay.
   var shown: Shown
+  /// The log the witness cosigned last (`Witness` only; empty otherwise).
+  var wlog: List[Entry]
   /// How many logs the operator served of its own making.
   var operatorMoves: int
 
@@ -74,6 +99,8 @@ module keyLog {
       | Demote => without(m, e.sub)
       | Revoke => without(m, e.sub)
       | PkRev => if (m.keys().contains(e.sub)) m.set(e.sub, { ...m.get(e.sub), keys: m.get(e.sub).keys.exclude(Set(e.key)) }) else m
+      | Found => e.founders.fold(m, (acc, f) => acc.put(f.who, { keys: Set(f), iat: e.iat, exp: e.exp }))
+      | Threshold => m
     }
   )
 
@@ -93,12 +120,13 @@ module keyLog {
   pure def selfOk(prefix: List[Entry], i: int, e: Entry, bootstrap: str): bool =
     e.kind == Seat and e.key.who == e.sub and (if (bootstrap == "WhileEmpty") emptyAt(prefix, e) else i == 0)
 
-  /// §4.5 chain check 2 and 3 for entry `i`, against the entries before it, in the variant's rules. An approval
-  /// by the seated passkey itself is a self-approval, whoever the issuer names as approver.
-  pure def entryOk(prefix: List[Entry], i: int, e: Entry, bootstrap: str, signedPk: bool, checkAt: bool): bool =
-    e.iat <= e.at and match e.ev {
+  /// One evidence object of entry `i` under the variant's rules. An approval by the seated passkey itself is a
+  /// self-approval, whoever the issuer names as approver.
+  pure def approvalOk(prefix: List[Entry], i: int, e: Entry, a: Ev, bootstrap: str, signedPk: bool, checkAt: bool): bool =
+    match a {
       | ByKey(k) =>
         if (e.kind == PkRev) approvedBy(prefix, e, k, checkAt) or k == e.key
+        else if (e.kind == Found) i == 0 and e.founders.contains(k)
         else approvedBy(prefix, e, k, checkAt) or (k == e.key and selfOk(prefix, i, e, bootstrap))
       | SelfApproved => approvedBy(prefix, e, e.key, checkAt) or selfOk(prefix, i, e, bootstrap)
       | Unsigned => e.kind == PkRev and not(signedPk)
@@ -106,7 +134,39 @@ module keyLog {
         if (bootstrap == "Recovery" and e.kind == Seat and i > 0) prefix[0].recovery.contains(k) and emptyAt(prefix, e) else false
     }
 
-  pure def chainOk(l: List[Entry], bootstrap: str, signedPk: bool, checkAt: bool): bool =
+  pure def approvals(e: Entry): Set[Ev] = Set(e.ev).union(e.co)
+
+  pure def approvalKey(e: Entry, a: Ev): Key = match a {
+    | ByKey(k) => k | SelfApproved => e.key | Unsigned => NoKey | ByRecovery(k) => k
+  }
+
+  /// A passkey rotation or renewal: a seat approved only by the seated admin's own passkeys.
+  pure def ownRenewal(e: Entry): bool =
+    e.kind == Seat and approvals(e).forall(a => match a { | ByKey(k) => k.who == e.sub | _ => false })
+
+  /// The m in force after `prefix`: the last `Threshold` entry's, or `Quorum` from the genesis.
+  pure def thresholdAfter(prefix: List[Entry], initial: int): int =
+    prefix.foldl(initial, (m, e) => if (e.kind == Threshold) e.m else m)
+
+  /// How many distinct approving passkeys entry `e` needs after `prefix`: m for the security layer (genesis,
+  /// recovery, changing m, and with `QuorumAdminChanges` seating, demoting and revoking an admin), one otherwise.
+  def needed(prefix: List[Entry], e: Entry): int = {
+    val m = thresholdAfter(prefix, Quorum)
+    if (e.kind == Found) Quorum
+    else if (match e.ev { | ByRecovery(_) => true | _ => false }) m
+    else if (e.kind == Threshold) m
+    else if (e.kind == PkRev or ownRenewal(e) or not(QuorumAdminChanges)) 1
+    else m
+  }
+
+  /// §4.5 chain check 2 and 3 for entry `i`, against the entries before it, in the variant's rules: enough distinct
+  /// passkeys whose evidence objects each pass.
+  def entryOk(prefix: List[Entry], i: int, e: Entry, bootstrap: str, signedPk: bool, checkAt: bool): bool =
+    e.iat <= e.at and
+      approvals(e).filter(a => approvalOk(prefix, i, e, a, bootstrap, signedPk, checkAt)).map(a => approvalKey(e, a)).size()
+        >= needed(prefix, e) and (e.kind != Threshold or (1 <= e.m and e.m <= TrustAnchorPeople.size()))
+
+  def chainOk(l: List[Entry], bootstrap: str, signedPk: bool, checkAt: bool): bool =
     l.indices().forall(i =>
       (if (i == 0) true else l[i - 1].at <= l[i].at) and entryOk(l.slice(0, i), i, l[i], bootstrap, signedPk, checkAt)
     )
@@ -116,8 +176,12 @@ module keyLog {
 
   def valid(l: List[Entry]): bool = l.length() > 0 and chainOk(l, Bootstrap, SignedPkRevoked, CheckAtLogTime)
 
-  /// What a verifier that fetches the log now concludes: the log replays, and with `Pinning` it extends the head.
-  def acceptedLog(l: List[Entry]): bool = valid(l) and (not(Pinning) or isPrefix(view, l))
+  /// What a verifier that fetches the log now concludes: the log replays, with `Pinning` it extends the head, and
+  /// with `Witness` it is the log the witness cosigned last.
+  def acceptedLog(l: List[Entry]): bool = valid(l) and (not(Pinning) or isPrefix(view, l)) and (not(Witness) or l == wlog)
+
+  /// A log the witness cosigns when the operator shows it now: a consistent extension of the last one it cosigned.
+  def witnessCosigns(l: List[Entry]): bool = Witness and isPrefix(wlog, l)
 
   val accepted = acceptedLog(log)
   val lastAt = if (log.length() == 0) 0 else log[log.length() - 1].at
@@ -125,55 +189,77 @@ module keyLog {
   def cur(p: str): Key = { who: p, gen: gen.get(p) }
   def mayAct(p: str): bool = honestKeys.contains(cur(p))
 
-  /// What a verifier that fetches `l` at `t` with head `v` shows: whether it accepts the log, and the admin passkeys
-  /// active at `t` if it does.
-  pure def showOf(l: List[Entry], v: List[Entry], t: int, bootstrap: str, signedPk: bool, checkAt: bool, pin: bool): Shown = {
-    val ok = l.length() > 0 and chainOk(l, bootstrap, signedPk, checkAt) and (not(pin) or isPrefix(v, l))
+  /// What a verifier that fetches `l` at `t` with head `v` and witnessed log `w` shows: whether it accepts the log,
+  /// and the admin passkeys active at `t` if it does.
+  def showOf(l: List[Entry], v: List[Entry], w: List[Entry], t: int): Shown = {
+    val ok = l.length() > 0 and chainOk(l, Bootstrap, SignedPkRevoked, CheckAtLogTime) and (not(Pinning) or isPrefix(v, l)) and
+      (not(Witness) or l == w)
     { accepts: ok, keys: if (ok) keysAt(l, t) else Set() }
   }
 
   // --- actions ---------------------------------------------------------------------------------------------------
 
-  /// Every variable after a step: the clock, the served log, the honest log, the head and the generations.
-  action becomes(t: int, l: List[Entry], h: List[Entry], v: List[Entry], g: str -> int): bool = all {
-    now' = t, log' = l, honestLog' = h, view' = v, gen' = g,
-    shown' = showOf(l, v, t, Bootstrap, SignedPkRevoked, CheckAtLogTime, Pinning),
+  /// Every variable after a step: the clock, the served log, the honest log, the head, the generations and the
+  /// witnessed log.
+  action becomes(t: int, l: List[Entry], h: List[Entry], v: List[Entry], g: str -> int, w: List[Entry]): bool = all {
+    now' = t, log' = l, honestLog' = h, view' = v, gen' = g, wlog' = w, shown' = showOf(l, v, w, t),
   }
 
   action honestly(t: int, l: List[Entry], h: List[Entry], v: List[Entry], g: str -> int): bool = all {
-    becomes(t, l, h, v, g), operatorMoves' = operatorMoves,
+    becomes(t, l, h, v, g, wlog), operatorMoves' = operatorMoves,
   }
 
   action init = all {
     now' = 0, log' = [], honestLog' = [], view' = [], gen' = TrustAnchorPeople.mapBy(_ => 0),
-    shown' = { accepts: false, keys: Set() }, operatorMoves' = 0,
+    shown' = { accepts: false, keys: Set() }, operatorMoves' = 0, wlog' = [],
   }
+
+  /// Honest party duty (`Witness` only): an entry counts once the witness has cosigned a head that holds it.
+  def honestPartyWaitsForWitness(e: Entry): List[Entry] = if (Witness) wlog.append(e) else wlog
 
   /// An honest party appends `e`, stamped now, to the served log and to the honest log.
   action appendHonest(e: Entry, g: str -> int): bool = all {
     honestLog.length() < MaxLog, log.length() < MaxLog,
     chainOk(honestLog.append(e), Bootstrap, SignedPkRevoked, CheckAtLogTime),
-    honestly(now, log.append(e), honestLog.append(e), view, g),
+    becomes(now, log.append(e), honestLog.append(e), view, g, honestPartyWaitsForWitness(e)),
+    operatorMoves' = operatorMoves,
   }
 
   pure def entry(kind: Kind, sub: str, key: Key, t: int, ev: Ev): Entry =
-    { kind: kind, sub: sub, key: key, iat: t, at: t, exp: 0, ev: ev, signedAt: t, recovery: Set() }
+    { kind: kind, sub: sub, key: key, iat: t, at: t, exp: 0, ev: ev, co: Set(), signedAt: t, recovery: Set(),
+      founders: Set(), m: 0 }
 
   def seatEntry(p: str, k: Key, ev: Ev): Entry = { ...entry(Seat, p, k, now, ev), exp: now + Validity }
 
+  /// The founders who approve the genesis entry, by name order: `Quorum` of them.
+  val foundingApprovers: Set[Key] = TrustAnchorPeople.filter(p => TrustAnchorPeople.filter(q => rank(q) < rank(p)).size() < Quorum)
+    .map(p => { who: p, gen: 0 })
+
   /// The first admin approves their own trust anchor admin credential and the issuer logs it as entry 1; with
-  /// recovery keys the entry names the recovery holder's. The verifier is configured with this entry.
+  /// recovery keys the entry names the recovery holders'. With m-of-n approvals the entry seats every
+  /// founder and carries the approvals of `Quorum` of them. The verifier is configured with this entry.
   action genesis = all {
     honestLog.length() == 0, log.length() == 0,
-    val g = { ...seatEntry("A1", { who: "A1", gen: 0 }, SelfApproved),
-              recovery: if (Bootstrap == "Recovery") Set(RecoveryKey) else Set() }
-    honestly(now, [g], [g], [g], gen),
+    val single = seatEntry("A1", { who: "A1", gen: 0 }, SelfApproved)
+    val multisig = { ...single, kind: Found, sub: "", key: NoKey, ev: ByKey({ who: "A1", gen: 0 }),
+                     co: foundingApprovers.exclude(Set({ who: "A1", gen: 0 })).map(f => ByKey(f)),
+                     founders: TrustAnchorPeople.map(p => { who: p, gen: 0 }) }
+    val g = { ...(if (MultiSig) multisig else single), recovery: if (Bootstrap == "Recovery") RecoveryKeys else Set() }
+    all { becomes(now, [g], [g], [g], gen, if (Witness) [g] else []), operatorMoves' = operatorMoves },
   }
 
   /// An active admin `a` approves a trust anchor admin credential for `p` (a new seat or a renewal); the issuer
   /// signs it and logs it.
   action seat(a: str, p: str): bool = all {
     honestLog.length() > 0, mayAct(a), appendHonest(seatEntry(p, cur(p), ByKey(cur(a))), gen),
+  }
+
+  /// Two active admins `a` and `b` approve a seat, a demotion or a revocation for `p` together (m of 2 in force).
+  action quorumChange(kind: Kind, a: str, b: str, p: str): bool = all {
+    MultiSig, rank(a) < rank(b), honestLog.length() > 0, mayAct(a), mayAct(b),
+    kind == Seat or recordsAt(honestLog, now).keys().contains(p),
+    val base = if (kind == Seat) seatEntry(p, cur(p), ByKey(cur(a))) else entry(kind, p, NoKey, now, ByKey(cur(a)))
+    appendHonest({ ...base, co: Set(ByKey(cur(b))) }, gen),
   }
 
   /// An active admin replaces their passkey: the successor credential lists the new passkey and is approved by
@@ -204,10 +290,23 @@ module keyLog {
     appendHonest(seatEntry(p, cur(p), SelfApproved), gen),
   }
 
-  /// While no admin key is active, the recovery key named in the first entry approves a new admin for `p`.
+  /// The recovery keys that approve a recovery, by name order: `Quorum` of them, the first as `ev`.
+  val recoveryShares: Set[Key] = RecoveryKeys.filter(k => RecoveryKeys.filter(j => rank(j.who) < rank(k.who)).size() < Quorum)
+  val firstShare: Key = RecoveryKeys.filter(k => RecoveryKeys.forall(j => rank(k.who) <= rank(j.who))).fold(NoKey, (_, k) => k)
+
+  /// Two active admins `a` and `b` change m to `m` (m of 2 in force).
+  action changeThreshold(a: str, b: str, m: int): bool = all {
+    MultiSig, rank(a) < rank(b), honestLog.length() > 0, mayAct(a), mayAct(b),
+    m != thresholdAfter(honestLog, Quorum),
+    appendHonest({ ...entry(Threshold, "", NoKey, now, ByKey(cur(a))), co: Set(ByKey(cur(b))), m: m }, gen),
+  }
+
+  /// While no admin key is active, `Quorum` of the recovery holders the first entry names approve a new admin for
+  /// `p`.
   action recover(p: str): bool = all {
     Bootstrap == "Recovery", honestLog.length() > 0, honestKeys == Set(),
-    appendHonest(seatEntry(p, cur(p), ByRecovery(RecoveryKey)), gen),
+    appendHonest({ ...seatEntry(p, cur(p), ByRecovery(firstShare)),
+                   co: recoveryShares.exclude(Set(firstShare)).map(k => ByRecovery(k)) }, gen),
   }
 
   /// The clock advances; admin credentials that are not renewed expire.
@@ -216,15 +315,29 @@ module keyLog {
   /// The verifier fetches the log and keeps it as its head when it accepts it.
   action verify = all { accepted, view != log, honestly(now, log, honestLog, log, gen) }
 
-  /// The operator writes `l` as the served log, provided a verifier would accept it.
+  /// The operator writes `l` as the served log, provided a verifier would accept it, and shows it to the witness,
+  /// which cosigns it as it extends the last log it cosigned.
   action operatorServes(l: List[Entry]): bool = all {
-    honestLog.length() > 0, l != log, l.length() <= MaxLog, acceptedLog(l), operatorMoves < MaxOperatorMoves,
-    becomes(now, l, honestLog, view, gen), operatorMoves' = operatorMoves + 1,
+    honestLog.length() > 0, l != log, l.length() <= MaxLog, operatorMoves < MaxOperatorMoves,
+    valid(l), not(Pinning) or isPrefix(view, l), not(Witness) or witnessCosigns(l),
+    becomes(now, l, honestLog, view, gen, if (witnessCosigns(l)) l else wlog), operatorMoves' = operatorMoves + 1,
   }
+
+  /// The operator serves the log without entry `i`: a fork every verifier that pins its head or trusts the witness
+  /// rejects.
+  action operatorServesFork(i: int): bool = all {
+    ShowForks, i < log.length(), operatorMoves < MaxOperatorMoves,
+    val l = log.slice(0, i).concat(log.slice(i + 1, log.length()))
+    all { valid(l), becomes(now, l, honestLog, view, gen, wlog), operatorMoves' = operatorMoves + 1 },
+  }
+
+  /// The time the operator can give an entry it appends: any instant it chooses, or with a witness the instant it
+  /// shows the entry, now.
+  def operatorMayStamp(at: int): bool = lastAt <= at and at <= now and (not(Witness) or at == now)
 
   /// The operator appends a credential seating its own passkey, self-approved, at a time of its choice.
   action operatorSelfSeats(iat: int, at: int): bool = all {
-    iat <= at, lastAt <= at, at <= now,
+    iat <= at, operatorMayStamp(at),
     operatorServes(log.append({ ...entry(Seat, Operator, OperatorKey, iat, SelfApproved), at: at, exp: iat + Validity,
                                 signedAt: now })),
   }
@@ -241,25 +354,39 @@ module keyLog {
   }
 
   /// The operator serves another history: a first entry seating its own passkey, which also names it as the
-  /// recovery key.
+  /// recovery key. A witness never cosigns it, since it does not extend the witnessed log.
   action operatorForks = operatorServes([{ ...seatEntry(Operator, OperatorKey, SelfApproved), iat: 0, at: 0,
                                            exp: Validity, signedAt: now, recovery: Set(OperatorKey) }])
 
   /// A former admin `p`, whose key is no longer active in the honest log, signs a credential seating the
   /// operator's passkey, which the operator dates at `iat` and logs at `at`.
   action formerAdminColludes(p: str, iat: int, at: int): bool = all {
-    iat <= at, lastAt <= at, at <= now,
-    honestLog.indices().exists(j => honestLog[j].kind == Seat and honestLog[j].key == cur(p)),
-    not(honestKeys.contains(cur(p))),
+    iat <= at, operatorMayStamp(at), former(p),
     operatorServes(log.append({ ...entry(Seat, Operator, OperatorKey, iat, ByKey(cur(p))), at: at,
                                 exp: iat + Validity, signedAt: now })),
+  }
+
+  pure def seatsKey(e: Entry, k: Key): bool = (e.kind == Seat and e.key == k) or (e.kind == Found and e.founders.contains(k))
+
+  /// `p` held a trust anchor admin passkey in the honest log that is no longer active.
+  def former(p: str): bool =
+    honestLog.indices().exists(j => seatsKey(honestLog[j], cur(p))) and not(honestKeys.contains(cur(p)))
+
+  /// Two former admins `p` and `q` (`Colluders` of 2) sign one credential seating the operator's passkey, dated by
+  /// the operator.
+  action formerAdminsCollude(p: str, q: str, iat: int, at: int): bool = all {
+    Colluders > 1, rank(p) < rank(q), iat <= at, operatorMayStamp(at), former(p), former(q),
+    operatorServes(log.append({ ...entry(Seat, Operator, OperatorKey, iat, ByKey(cur(p))), co: Set(ByKey(cur(q))),
+                                at: at, exp: iat + Validity, signedAt: now })),
   }
 
   action honestStep = {
     nondet a = oneOf(TrustAnchorPeople)
     nondet p = oneOf(TrustAnchorPeople)
     any { genesis, seat(a, p), rotate(p), demote(a, p), revoke(a, p), removeOwnPasskey(p),
-          rebootstrap(p), recover(p) }
+          rebootstrap(p), recover(p),
+          all { MultiSig, nondet b = oneOf(TrustAnchorPeople) nondet k = oneOf(Set(Seat, Demote, Revoke))
+                any { quorumChange(k, a, b, p), changeThreshold(a, b, 1) } } }
   }
 
   action operatorStep = {
@@ -268,19 +395,21 @@ module keyLog {
     nondet i = oneOf(0.to(MaxLog - 1))
     nondet p = oneOf(TrustAnchorPeople)
     any { operatorSelfSeats(iat, at), operatorRemovesPasskey, operatorDrops(i), operatorForks,
-          formerAdminColludes(p, iat, at) }
+          formerAdminColludes(p, iat, at),
+          all { Colluders > 1, nondet q = oneOf(TrustAnchorPeople) formerAdminsCollude(p, q, iat, at) },
+          operatorServesFork(i) }
   }
 
   action step = any { honestStep, operatorStep, tick, verify }
 
   // --- guarantees ------------------------------------------------------------------------------------------------
 
-  pure def byOperator(e: Entry): bool = match e.ev {
+  pure def byOperator(e: Entry): bool = approvals(e).exists(a => match a {
     | ByKey(k) => k.who == Operator
     | SelfApproved => e.sub == Operator
     | Unsigned => false
     | ByRecovery(k) => k.who == Operator
-  }
+  })
 
   pure def inList(l: List[Entry], e: Entry): bool = l.indices().exists(j => l[j] == e)
 
@@ -313,12 +442,12 @@ module keyLog {
   /// (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log,
   /// by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the
   /// operator can withhold it (see `removalNotYetSeenIsWithheld`).
-  invariant removedAdminApprovesNothingNew = accepted implies log.indices().forall(i => match log[i].ev {
+  invariant removedAdminApprovesNothingNew = accepted implies log.indices().forall(i => approvals(log[i]).forall(a => match a {
     | ByKey(k) =>
       k.who == Operator or inList(honestLog, log[i]) or keysAt(honestLog, log[i].signedAt).contains(k) or
         not(seenRemovalStands(log, i, k))
     | _ => true
-  })
+  }))
 
   /// pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the
   /// first entry is the one it was configured with.
@@ -328,17 +457,53 @@ module keyLog {
   /// Residual, not a guarantee: every honest approval in an accepted log was made while its key was active in the
   /// honest log. Breaks when the operator withholds a removal no verifier has seen, or dates a lapsed admin's
   /// approval before the lapse.
-  val removalNotYetSeenIsWithheld = accepted implies log.indices().forall(i => match log[i].ev {
+  val removalNotYetSeenIsWithheld = accepted implies log.indices().forall(i => approvals(log[i]).forall(a => match a {
     | ByKey(k) => k.who == Operator or inList(honestLog, log[i]) or keysAt(honestLog, log[i].signedAt).contains(k)
     | _ => true
-  })
+  }))
 
   /// No admin is seated into a log whose admin keys are all gone, after the first entry.
   val nobodySeatedIntoEmptyLog = accepted implies log.indices().forall(i =>
     (i > 0 and log[i].kind == Seat) implies keysAt(log.slice(0, i), log[i].at) != Set()
   )
 
+  // --- unbounded proof attempt (Apalache, one approver per entry) ------------------------------------------------
+
+  val AllKeys: Set[Key] = TrustAnchorPeople.union(RecoveryHolders).union(Set(Operator))
+    .fold(Set(NoKey), (acc, p) => acc.union(Set({ who: p, gen: 0 }, { who: p, gen: 1 })))
+  val AllEvs: Set[Ev] = AllKeys.map(k => ByKey(k)).union(AllKeys.map(k => ByRecovery(k))).union(Set(SelfApproved, Unsigned))
+  val Times: Set[int] = 0.to(MaxTime + Validity)
+  /// Every entry of a module with one evidence object per entry.
+  val AllEntries: Set[Entry] = tuples(Set(Seat, Demote, Revoke, PkRev), TrustAnchorPeople.union(Set(Operator)), AllKeys,
+    Times, Times, Times, AllEvs, Times, Set(Set(), RecoveryKeys))
+    .map(t => { kind: t._1, sub: t._2, key: t._3, iat: t._4, at: t._5, exp: t._6, ev: t._7, co: Set(), signedAt: t._8,
+                recovery: t._9, founders: Set(), m: 0 })
+
+  /// Candidate inductive invariant for `operatorAloneSeatsNoAdmin`: the types, the honest log free of the
+  /// operator's approvals, the head starting with the honest first entry, and the guarantee for the head too.
+  val seatsNoAdminInductive = all {
+    now.in(0.to(MaxTime)), operatorMoves.in(0.to(MaxOperatorMoves)),
+    log.in(AllEntries.allListsUpTo(MaxLog)), honestLog.in(AllEntries.allListsUpTo(MaxLog)),
+    view.in(AllEntries.allListsUpTo(MaxLog)), wlog.in(AllEntries.allListsUpTo(MaxLog)),
+    gen.in(setOfMaps(TrustAnchorPeople, 0.to(1))),
+    shown == showOf(log, view, wlog, now),
+    honestLog.indices().forall(i => not(byOperator(honestLog[i]))),
+    (honestLog.length() > 0) == (view.length() > 0),
+    view.length() > 0 implies (view[0] == honestLog[0] and valid(view)),
+    view.indices().forall(i => byOperator(view[i]) implies colludedBefore(view, i)),
+    operatorAloneSeatsNoAdmin,
+  }
+
   // --- observations ----------------------------------------------------------------------------------------------
+
+  /// A verifier holds a head and rejects the valid log served now: a fork.
+  val forkDetected = view.length() > 0 and log.length() > 0 and valid(log) and not(accepted)
+  /// An accepted log changes m.
+  val thresholdChanged = accepted and log.indices().exists(i => log[i].kind == Threshold)
+  /// An accepted log seats an admin through `Quorum` recovery shares after every admin key was gone.
+  val recoveredByShares = accepted and log.indices().exists(i =>
+    i > 0 and log[i].kind == Seat and (match log[i].ev { | ByRecovery(_) => true | _ => false }) and
+      approvals(log[i]).size() >= Quorum and keysAt(log.slice(0, i), log[i].at) == Set())
 
   def activeWho(l: List[Entry]): Set[str] = keysAt(l, now).map(k => k.who)
 
@@ -359,20 +524,26 @@ module keyLog {
 /// #18's head (82c4c76): self-approval while no admin key is active, unsigned `passkey_revoked`, no pinning.
 module logAt82c4c76 {
   import keyLog(Bootstrap = "WhileEmpty", SignedPkRevoked = false, CheckAtLogTime = false, Pinning = false,
-                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2).*
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = false).*
 }
 
 /// 2.0.0 (the branch): the key log rules did not change from 82c4c76.
 module logV200 {
   import keyLog(Bootstrap = "WhileEmpty", SignedPkRevoked = false, CheckAtLogTime = false, Pinning = false,
-                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2).*
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = false).*
 }
 
 /// The fix with recovery keys: self-approval for the first entry only, which names the recovery keys; a later
 /// re-bootstrap needs a recovery key; signed `passkey_revoked`; approver active at `iat` and `at`; pinned head.
 module logDesignRecovery {
   import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
-                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2).*
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = false).*
 
   /// After every admin key is gone, a recovery key seats a new admin.
   observation recoveryAfterAllAdminsLost = not(nobodySeatedIntoEmptyLog)
@@ -381,7 +552,9 @@ module logDesignRecovery {
 /// The fix without recovery keys: self-approval for the first entry only, ever.
 module logDesignGenesisOnly {
   import keyLog(Bootstrap = "GenesisOnly", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
-                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2).*
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = false).*
 
   /// Once every admin key is gone, nobody is ever seated again.
   invariant noRecoveryAfterAllAdminsLost = nobodySeatedIntoEmptyLog
@@ -390,17 +563,124 @@ module logDesignGenesisOnly {
 /// The recovery fix without the check at `at`: only `iat` decides whether the approver was active.
 module logDesignNoAtCheck {
   import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = false, Pinning = true,
-                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2).*
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = false).*
 }
 
 /// 2.0.0 with a pinned head added: what still breaks without the other fixes.
 module logV200Pinned {
   import keyLog(Bootstrap = "WhileEmpty", SignedPkRevoked = false, CheckAtLogTime = false, Pinning = true,
-                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2).*
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = false).*
 }
 
 /// 2.0.0 with a pinned head and signed `passkey_revoked`: bootstrap still reopens once admin credentials lapse.
 module logV200PinnedSignedRemovals {
   import keyLog(Bootstrap = "WhileEmpty", SignedPkRevoked = true, CheckAtLogTime = false, Pinning = true,
-                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2).*
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = false).*
+}
+
+// --- the combined design ------------------------------------------------------------------------------------------
+
+/// Combined design, minimal: `logDesignRecovery` with one approver per entry and no witness.
+module logCombinedMinimal {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = true).*
+
+  /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// A verifier that holds a head rejects a fork the operator serves.
+  observation aForkIsDetected = forkDetected
+}
+
+/// Combined design + m-of-n (2 of 3 admins, 2 of 2 recovery shares) for genesis, recovery, m, seats and removals.
+module logCombinedQuorum {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 2, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2", "A3"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = false, Colluders = 1, ShowForks = true).*
+
+  /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// A verifier that holds a head rejects a fork the operator serves.
+  observation aForkIsDetected = forkDetected
+  /// m-of-n admins change m.
+  observation aThresholdIsChanged = thresholdChanged
+}
+
+/// Negative control: the people of `logCombinedQuorum` with m = 1.
+module logCombinedQuorumK1 {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 2, MaxOperatorMoves = 1,
+                TrustAnchorPeople = Set("A1", "A2", "A3"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 1, QuorumAdminChanges = true,
+                Witness = false, Colluders = 1, ShowForks = true).*
+
+  /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// A verifier that holds a head rejects a fork the operator serves.
+  observation aForkIsDetected = forkDetected
+}
+
+/// Negative control: m-of-n for genesis, recovery and m only; one admin seats and removes.
+module logCombinedQuorumGenesisOnly {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 2, MaxOperatorMoves = 1,
+                TrustAnchorPeople = Set("A1", "A2", "A3"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = false,
+                Witness = false, Colluders = 1, ShowForks = true).*
+
+  /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// A verifier that holds a head rejects a fork the operator serves.
+  observation aForkIsDetected = forkDetected
+  /// m-of-n admins change m.
+  observation aThresholdIsChanged = thresholdChanged
+}
+
+/// Combined design + witness: one approver per entry, heads cosigned by a witness.
+module logCombinedWitness {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = true, Colluders = 1, ShowForks = true).*
+
+  /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// A verifier that holds a head rejects a fork the operator serves.
+  observation aForkIsDetected = forkDetected
+}
+
+/// Combined design, full: m-of-n and witness, against an operator holding m former admins' passkeys.
+module logCombinedFull {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 2, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2", "A3"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = true).*
+
+  /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// A verifier that holds a head rejects a fork the operator serves.
+  observation aForkIsDetected = forkDetected
+  /// m-of-n admins change m.
+  observation aThresholdIsChanged = thresholdChanged
+}
+
+/// Negative control: `logCombinedFull` without the witness.
+module logCombinedFullNoWitness {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 2, MaxOperatorMoves = 1,
+                TrustAnchorPeople = Set("A1", "A2", "A3"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = false, Colluders = 2, ShowForks = true).*
+
+  /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// A verifier that holds a head rejects a fork the operator serves.
+  observation aForkIsDetected = forkDetected
+  /// m-of-n admins change m.
+  observation aThresholdIsChanged = thresholdChanged
 }

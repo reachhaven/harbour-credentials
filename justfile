@@ -261,7 +261,7 @@ test-cov:
 test-ts:
     cd {{TS_DIR}} && {{yarn}} install && {{yarn}} test
 
-# Check the passkey evidence models exhaustively with TLC (needs Java 21+; takes about four hours).
+# Check the passkey evidence models exhaustively with TLC (needs Java 21+; takes about eight hours).
 check-models:
     cd {{TS_DIR}} && {{yarn}} install && {{yarn}} node models/check.mts
 
