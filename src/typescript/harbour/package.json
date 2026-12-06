@@ -30,9 +30,14 @@
     "jose": "^6.0.11"
   },
   "devDependencies": {
+    "@informalsystems/quint": "0.35",
+    "@reachhaven/mves-check": "0.1.0",
     "@types/node": "^25.3.0",
     "tsx": "^4.21.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
+  },
+  "resolutions": {
+    "antlr4ts": "0.5.0-alpha.4"
   }
 }
