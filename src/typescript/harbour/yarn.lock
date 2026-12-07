@@ -407,9 +407,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@informalsystems/quint@npm:0.35":
-  version: 0.35.0
-  resolution: "@informalsystems/quint@npm:0.35.0"
+"@informalsystems/quint@https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.1/informalsystems-quint-0.35.0-haven.1.tgz":
+  version: 0.35.0-haven.1
+  resolution: "@informalsystems/quint@https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.1/informalsystems-quint-0.35.0-haven.1.tgz"
   dependencies:
     "@grpc/grpc-js": "npm:^1.11.1"
     "@grpc/proto-loader": "npm:^0.7.7"
@@ -436,7 +436,7 @@ __metadata:
     yargs: "npm:^17.7.2"
   bin:
     quint: dist/src/cli.js
-  checksum: 10c0/86f9348894772440d65271a52f11eaa9e7efed278d9a0370d229d104cf7110ecf2428cac6f623732b746afbfe380f2ac447343db6f3c40812ccb99db9efd8a18
+  checksum: 10c0/6f396d1eee122de324e6b3bb966fbdfb531dbe0cf8cd2b5c059d704f7c6de1b6b202316ad9bc49f92e0fe7b6b089125238fb0b53823ff15b2c45be023a3be8c9
   languageName: node
   linkType: hard
 
@@ -603,7 +603,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@reachhaven/harbour-credentials@workspace:."
   dependencies:
-    "@informalsystems/quint": "npm:0.35"
+    "@informalsystems/quint": "https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.1/informalsystems-quint-0.35.0-haven.1.tgz"
     "@reachhaven/mves-check": "npm:0.1.0"
     "@types/node": "npm:^25.3.0"
     canonicalize: "npm:^3.0.0"

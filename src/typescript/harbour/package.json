@@ -30,7 +30,7 @@
     "jose": "^6.0.11"
   },
   "devDependencies": {
-    "@informalsystems/quint": "0.35",
+    "@informalsystems/quint": "https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.1/informalsystems-quint-0.35.0-haven.1.tgz",
     "@reachhaven/mves-check": "0.1.0",
     "@types/node": "^25.3.0",
     "tsx": "^4.21.0",

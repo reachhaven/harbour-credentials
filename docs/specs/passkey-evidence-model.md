@@ -16,8 +16,8 @@ number of people, clock steps, log entries, credentials and attacker moves liste
 means no state within those bounds breaks the property. It is not a proof for every size.
 
 An unbounded proof would need an inductive invariant checked with Apalache (`quint verify --inductive-invariant`).
-That was tried for `operatorAloneSeatsNoAdmin`; see [Unbounded proofs](#unbounded-proofs) for why it did not go
-through. No result on this page is unbounded.
+That was tried for `operatorAloneSeatsNoAdmin`; it reaches Apalache's solver but is neither proved nor refuted,
+see [Unbounded proofs](#unbounded-proofs). No result on this page is unbounded.
 
 The chain results for rules (a) and (b) hold **given a verifier that reads the complete witnessed credential log**.
 A real verifier receives the presented credentials and their inclusion proofs, and an inclusion proof cannot show
@@ -523,7 +523,7 @@ These are open for the design review. The model does not answer them.
 | `logCombinedQuorumK1` | 107256 | 1545945 | 1617 |
 | `logCombinedQuorumK1NoAtCheck` | 129538 | 1675863 | 2169 |
 | `logCombinedQuorumGenesisOnly` | 116362 | 1689768 | 920 |
-| `logCombinedWitness` | 6309 | 109620 | 65 |
+| `logCombinedWitness` | 6309 | 109620 | 63 |
 | `logCombinedWitnessNoPinning` | 6309 | 110570 | 65 |
 | `logCombinedFull` | 21273 | 393326 | 221 |
 | `logCombinedFullNoWitness` | 29306 | 576000 | 380 |
@@ -595,19 +595,35 @@ Abstractions:
 
 ## Unbounded proofs
 
-No result here is unbounded. One attempt was made, and it did not reach the solver.
+No result here is unbounded. The attempt below reaches Apalache's solver but is neither proved nor refuted.
 
-The attempt checked a candidate inductive invariant for `operatorAloneSeatsNoAdmin`: the variables' types, an
-honest log with no operator approval, a verifier head that starts with the honest first entry, and the guarantee for
-that head. The command was `quint verify --inductive-invariant <candidate> --invariant operatorAloneSeatsNoAdmin
---main logCombinedMinimal` (Quint 0.35, Apalache 0.62.4). It failed twice before any check ran: Quint does not
-translate `allListsUpTo` in a module imported as an instance (`logCombinedMinimal::keyLog`) into Apalache's input
-("No entry found for id … in lookup table"), and the type part of the invariant needs `allListsUpTo` to bound the
-logs. The candidate is not kept in the model.
+The models are checked with Quint 0.35.0-haven.1, the reachhaven/quint fork (signed tag `v0.35.0-haven.1`, commit
+52c62621), pinned in `src/typescript/harbour/package.json`. It defines `allListsUpTo`, `getOnlyElement`, `foldr`
+and `q::debug` as Quint definitions for `quint verify` with Apalache 0.62.4. Quint 0.35.0 does not translate
+`allListsUpTo` in a module imported as an instance into Apalache's input.
 
-An unbounded proof would need the parametric module flattened into one module for Apalache, and a type invariant
-for the logs that Apalache accepts. Apalache would then still have to solve over sets of records with string-keyed
-maps. Both are open. Every result on this page therefore holds within the bounds above, and only there.
+The candidate inductive invariant for `operatorAloneSeatsNoAdmin` in `logCombinedMinimal` states:
+
+- the variables' types, each log in `allListsUpTo(AllEntries, MaxLog)`;
+- an honest log with no operator approval;
+- a verifier head that starts with the honest first entry and is valid;
+- the guarantee for that head.
+
+The command is `quint verify --main logCombinedMinimal --inductive-invariant <candidate> --invariant
+operatorAloneSeatsNoAdmin --backend apalache`. The runs:
+
+| Quint | Candidate | Outcome |
+| --- | --- | --- |
+| 0.35.0 | as above | Fails while Apalache parses its input: "No entry found for id … in lookup table" for `allListsUpTo` (33 s). |
+| 0.35.0-haven.1 | as above | Parses and passes every Apalache pass; in the check of the initial state, invariants 0 to 2 hold, then "Expected a constant integer range", from `0.to(i - 1)` in `colludedBefore` (67 s). |
+| 0.35.0-haven.1 | `colludedBefore` and `seenRemovalStands` over `indices()` instead | Invariants 0 to 4 hold in the initial state, then "Too many elements to enumerate: 4423680": Apalache enumerates the set of entries (66 s). |
+| 0.35.0-haven.1 | a narrower entry set (163296 entries) | Out of heap (4 GB) while enumerating it (18 min). |
+
+The type part of the invariant is the obstacle: Apalache builds the set of entries, and the lists of up to three of
+them, explicitly. A proof needs a type invariant that Apalache keeps symbolic, such as one that constrains each field
+of each list element instead of naming a set of whole entries. That is open. Even then the proof would be unbounded
+in the number of steps only: the people, keys and clock stay those of the module. The candidate is not kept in the
+model, and every result on this page holds within the bounds above, and only there.
 
 ## Spec changes the combined design implies
 

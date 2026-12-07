@@ -153,7 +153,7 @@ questions.
 | `logCombinedQuorumK1` | 107256 | 1545945 | 1617 |
 | `logCombinedQuorumK1NoAtCheck` | 129538 | 1675863 | 2169 |
 | `logCombinedQuorumGenesisOnly` | 116362 | 1689768 | 920 |
-| `logCombinedWitness` | 6309 | 109620 | 65 |
+| `logCombinedWitness` | 6309 | 109620 | 63 |
 | `logCombinedWitnessNoPinning` | 6309 | 110570 | 65 |
 | `logCombinedFull` | 21273 | 393326 | 221 |
 | `logCombinedFullNoWitness` | 29306 | 576000 | 380 |
