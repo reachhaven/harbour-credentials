@@ -93,15 +93,19 @@ module keyLog {
 
   pure def without(m: str -> AdminRecord, s: str): str -> AdminRecord = m.keys().exclude(Set(s)).mapBy(x => m.get(x))
 
-  /// The admin records after every entry with `at <= t`, in order (§4.5 "Replay").
+  /// The `jti` of founder `p`'s credential in genesis entry `e`: each founder holds a credential of their own.
+  pure def founderJti(e: Entry, p: str): int = e.jti * 10 + rank(p)
+
+  /// The admin records after every entry with `at <= t`, in order (§4.5 "Replay"); a `revocation` removes the
+  /// admin whose credential has the `jti` it names.
   pure def recordsAt(l: List[Entry], t: int): str -> AdminRecord = l.foldl(Map(), (m, e) =>
     if (e.at > t) m
     else match e.kind {
       | Seat => m.put(e.sub, { keys: Set(e.key), iat: e.iat, exp: e.exp, jti: e.jti })
       | Demote => without(m, e.sub)
-      | Revoke => if (m.keys().contains(e.sub) and m.get(e.sub).jti == e.jti) without(m, e.sub) else m
+      | Revoke => m.keys().filter(s => m.get(s).jti == e.jti).fold(m, (acc, s) => without(acc, s))
       | PkRev => if (m.keys().contains(e.sub)) m.set(e.sub, { ...m.get(e.sub), keys: m.get(e.sub).keys.exclude(Set(e.key)) }) else m
-      | Found => e.founders.fold(m, (acc, f) => acc.put(f.who, { keys: Set(f), iat: e.iat, exp: e.exp, jti: e.jti }))
+      | Found => e.founders.fold(m, (acc, f) => acc.put(f.who, { keys: Set(f), iat: e.iat, exp: e.exp, jti: founderJti(e, f.who) }))
       | Threshold => m
     }
   )
@@ -441,7 +445,7 @@ module keyLog {
   /// `jti`, or a `passkey_revoked` entry for it.
   pure def removes(prefix: List[Entry], r: Entry, k: Key): bool = match r.kind {
     | Demote => r.sub == k.who
-    | Revoke => r.sub == k.who and recordsAt(prefix, r.at).keys().contains(r.sub) and recordsAt(prefix, r.at).get(r.sub).jti == r.jti
+    | Revoke => recordsAt(prefix, r.at).keys().contains(k.who) and recordsAt(prefix, r.at).get(k.who).jti == r.jti
     | PkRev => r.key == k
     | _ => false
   }
@@ -720,4 +724,20 @@ module logCombinedFullNoWitness {
   observation aChangedThresholdApplies = changedThresholdApplies
   /// m-of-n admins seat an admin.
   observation aSeatIsApprovedByQuorum = quorumSeat
+}
+
+/// Negative control: `logCombinedWitness` without the check at `at`.
+module logCombinedWitnessNoAtCheck {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = false, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1"), MultiSig = false, Quorum = 1, QuorumAdminChanges = false,
+                Witness = true, Colluders = 1, ShowForks = true).*
+}
+
+/// Negative control: `logCombinedFull` without the check at `at`.
+module logCombinedFullNoAtCheck {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = false, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = true).*
 }

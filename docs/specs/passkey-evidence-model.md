@@ -19,6 +19,11 @@ An unbounded proof would need an inductive invariant checked with Apalache (`qui
 That was tried for `operatorAloneSeatsNoAdmin`; see [Unbounded proofs](#unbounded-proofs) for why it did not go
 through. No result on this page is unbounded.
 
+The chain results for rules (a) and (b) hold **given a verifier that reads the complete witnessed credential log**.
+A real verifier receives the presented credentials and their inclusion proofs, and an inclusion proof cannot show
+that no successor or removal of an approver credential was logged before an approval. How a verifier learns that is
+open; see [Open design questions](#open-design-questions).
+
 ## The parties
 
 - **The operator** runs the service. It holds every issuer signing key and serves the trust anchor key log and the
@@ -71,12 +76,17 @@ Further parts of the design, each a switch of the model:
   verifier then checks an approval at its witnessed time as well as at `iat`, and accepts only the history the witness
   cosigned last.
 - **Rule (a), a witnessed successor retires its predecessor.** A verifier rejects an approval or endorsement through
-  approver credential AC that the witness logged after an endorsed successor of AC.
+  approver credential AC that the witness logged after a successor of AC whose own chain verifies. A successor the
+  operator logs without a valid endorsement retires nothing.
 - **Rule (b), a witnessed removal retires the removed admin.** A verifier rejects an approval or endorsement through
-  approver credential AC that the witness logged after a removal instruction for AC.
+  approver credential AC that the witness logged after a removal instruction for AC. An instruction is checked at its
+  own witnessed position, so a removal logged later does not void it.
 
 Rules (a) and (b) take the retirement of a passkey out of the operator's hands: it follows from the order of the
-witnessed log, not from a CRSet publish the operator schedules.
+witnessed log, not from a CRSet publish the operator schedules. Both rules need the verifier to know that no
+successor or removal of AC precedes the approval in the witnessed log. The model gives the verifier the complete
+witnessed credential log; how it gets that in practice is the first
+[open design question](#open-design-questions).
 
 ## Scenarios
 
@@ -94,7 +104,8 @@ vacuous), and a **residual** is a known weakness, checked to break where it is n
 - **S03 Admin passkey rotation.** An admin replaces their passkey; the successor credential is approved by the old
   passkey. This needs one approval even with m-of-n, because only the admin's own passkey changes.
 - **S04 Removing an admin.** Admins demote another admin, or revoke their credential: the `revocation` entry names
-  the credential's `jti`, and a replay removes the admin only when that `jti` is their current credential's.
+  the credential's `jti`, and a replay removes the admin whose current credential has that `jti`. Each founder of an
+  m-of-n genesis entry holds a credential with a `jti` of their own.
 - **S05 Changing m.** m admins approve an entry that sets a new m. Later entries need the new m.
 - **S06 Total-loss recovery.** Every admin credential has lapsed. m recovery shareholders approve a new admin, and
   only while no admin key is active.
@@ -146,6 +157,13 @@ vacuous), and a **residual** is a known weakness, checked to break where it is n
 - **S28 Endorsement escalates.** An endorsement changes the role, the organisation or the validity, not only the
   passkeys. The property restates the verifier's rule (§4.3 step 7), so it is definitional: no module can break it
   while the rule stands.
+- **S29 Junk successor.** The operator logs a successor of an honest admin's credential, endorsed by a passkey that
+  credential does not list, to retire it under rule (a).
+
+### Honest flows that depend on the rules
+
+- **S30 An instruction outlives its signer.** An admin signs a revocation instruction and is removed afterwards. The
+  instruction stays valid, because rule (b) checks it at its own witnessed position.
 
 <!-- mves:begin scenarios -->
 | ID | Kind | Scenario | Model actions | Checked by |
@@ -154,30 +172,32 @@ vacuous), and a **residual** is a known weakness, checked to break where it is n
 | S02 | honest | A trust anchor admin is seated (one admin, or m of n) | `keylog seat`, `keylog quorumChange` | `aSecondAdminIsSeated` (keylog, observation)<br>`aSeatIsApprovedByQuorum` (keylog, observation) |
 | S03 | honest | A trust anchor admin rotates their passkey | `keylog rotate` | `aPasskeyIsRotated` (keylog, observation) |
 | S04 | honest | A trust anchor admin is removed (demotion, or revocation of their credential by jti) | `keylog demote`, `keylog revoke`, `keylog quorumChange` | `anAdminIsRemoved` (keylog, observation) |
-| S05 | honest | m of n admins change m, and later entries need the new m | `keylog changeThreshold` | `aThresholdIsChanged` (keylog, observation)<br>`aChangedThresholdApplies` (keylog, observation) |
-| S06 | honest | Recovery after every admin key is gone, by m of n recovery shareholders | `keylog tick`, `keylog recover` | `recoveryAfterAllAdminsLost` (keylog, observation)<br>`recoveryByShareholders` (keylog, observation) |
+| S05 | honest | m of n admins change m, and later entries need the new m (shown with `MultiSig = true`) | `keylog changeThreshold` | `aThresholdIsChanged` (keylog, observation)<br>`aChangedThresholdApplies` (keylog, observation) |
+| S06 | honest | Recovery after every admin key is gone, by m of n recovery shareholders (shown with `Bootstrap = Recovery`) | `keylog tick`, `keylog recover` | `recoveryAfterAllAdminsLost` (keylog, observation)<br>`recoveryByShareholders` (keylog, observation) |
 | S07 | honest | An organisation is onboarded by one trust anchor admin | `chain onboard` | `anOrganisationIsOnboarded` (chain, observation) |
 | S08 | honest | An organisation admin approves a member | `chain approveMember` | `aMemberIsApproved` (chain, observation) |
-| S09 | honest | A member rotates their passkey by endorsement | `chain rotate` | `aPasskeyIsRotated` (chain, observation) |
-| S10 | honest | An organisation admin replaces a lost passkey with their second passkey | `chain rotateByRecovery` | `anAdminRotatesByRecoveryPasskey` (chain, observation) |
+| S09 | honest | A member rotates their passkey by endorsement (shown with `MemberRotation = true`) | `chain rotate` | `aPasskeyIsRotated` (chain, observation) |
+| S10 | honest | An organisation admin replaces a lost passkey with their second passkey (shown with `RecoveryPasskeys = true`) | `chain rotateByRecovery` | `anAdminRotatesByRecoveryPasskey` (chain, observation) |
 | S11 | honest | An organisation admin is removed and their CRSet entry revoked | `chain removeOrgAdmin`, `chain publish` | `anOrgAdminIsRemoved` (chain, observation) |
-| S12 | honest | Revocation by the holder, an admin of the issuer, or a trust anchor admin | `chain instruct` | `aHolderRevokes` (chain, observation)<br>`anotherOrganisationIsRefused` (chain, observation)<br>`instructionNeedsAuthority` (chain, guarantee) |
+| S12 | honest | Revocation by the holder, an admin of the issuer, or a trust anchor admin (shown with `Instructions = true`) | `chain instruct` | `aHolderRevokes` (chain, observation)<br>`anotherOrganisationIsRefused` (chain, observation)<br>`instructionNeedsAuthority` (chain, guarantee) |
 | S13 | failure | Every trust anchor admin credential lapses (person loss, expiry) | `keylog tick` | `noRecoveryAfterAllAdminsLost` (keylog, guarantee)<br>`recoveryByShareholders` (keylog, observation) |
-| S14 | attack | The operator delays or skips the CRSet publish after a rotation or removal and uses the retired passkey meanwhile | `chain publish`, `chain rotateByRecovery`, `chain removeOrgAdmin`, `chain colludedChoices` | `retiredPasskeyEndorsesNothing` (chain, residual)<br>`approvalsSignedWhileActive` (chain, residual) |
+| S14 | attack | The operator delays or skips the CRSet publish after a rotation or removal and uses the retired passkey meanwhile (shown with `Crset = true`) | `chain publish`, `chain rotateByRecovery`, `chain removeOrgAdmin`, `chain colludedChoices` | `retiredPasskeyEndorsesNothing` (chain, residual)<br>`approvalsSignedWhileActive` (chain, residual) |
 | S15 | attack | The operator alone seats a trust anchor admin | `keylog operatorSelfSeats`, `keylog operatorForks` | `operatorAloneSeatsNoAdmin` (keylog, guarantee) |
 | S16 | attack | The operator alone removes admin passkeys to reopen the bootstrap | `keylog operatorRemovesPasskey` | `operatorAloneCannotEmptyAdmins` (keylog, guarantee) |
 | S17 | attack | The operator alone forges a member or organisation credential | `chain operatorForges`, `chain operatorForgesApprover`, `chain operatorForgesTaApprover` | `noMemberWithoutOrgAdminPasskey` (chain, guarantee)<br>`noOrganisationWithoutTrustAnchorPasskey` (chain, guarantee) |
 | S18 | attack | The operator and one former trust anchor admin back-date a seat | `keylog formerAdminColludes`, `keylog operatorDrops` | `removedAdminApprovesNothingNew` (keylog, guarantee)<br>`removalNotYetSeenIsWithheld` (keylog, residual) |
-| S19 | attack | The operator holds m former admins' passkeys | `keylog formerAdminsCollude` | `removalNotYetSeenIsWithheld` (keylog, residual) |
+| S19 | attack | The operator holds m former admins' passkeys (shown with `Colluders = 2`) | `keylog formerAdminsCollude` | `removalNotYetSeenIsWithheld` (keylog, residual) |
 | S20 | attack | The operator serves a forked key log | `keylog operatorForks`, `keylog operatorDrops`, `keylog operatorServesFork` | `pinnedVerifierRejectsFork` (keylog, guarantee)<br>`aForkIsDetected` (keylog, observation) |
-| S21 | attack | The operator serves a CRSet history without a published revocation (split view) | `chain publish`, `chain colludedChoices` | `publishedRevocationIsHonoured` (chain, guarantee) |
+| S21 | attack | The operator serves a CRSet history without a published revocation (split view) (shown with `Crset = true`) | `chain publish`, `chain colludedChoices` | `publishedRevocationIsHonoured` (chain, guarantee) |
 | S22 | attack | The operator back-dates an approval by a passkey that no longer speaks for its role | `chain colludedChoices` | `approvalsSignedWhileActive` (chain, residual) |
 | S23 | attack | The operator withholds a trust anchor admin's removal from a fresh verifier | `chain removeTrustAnchorAdmin`, `chain colludedChoices` | `trustAnchorAuthorityNeedsActiveAdmin` (chain, guarantee)<br>`removalNotYetSeenIsWithheld` (keylog, residual) |
-| S24 | attack | A revocation instruction names a forged target | `chain operatorForges`, `chain instruct` | `instructionNeedsAuthority` (chain, guarantee) |
+| S24 | attack | A revocation instruction names a forged target (shown with `Instructions = true`) | `chain operatorForges`, `chain instruct` | `instructionNeedsAuthority` (chain, guarantee) |
 | S25 | attack | A retired (rotated or lost) passkey endorses a new credential | `chain rotate`, `chain rotateByRecovery`, `chain colludedChoices` | `retiredPasskeyEndorsesNothing` (chain, residual) |
 | S26 | attack | A removed organisation admin approves a member | `chain removeOrgAdmin`, `chain colludedChoices` | `removedOrgAdminApprovesNothingNew` (chain, residual) |
-| S27 | attack | A removed trust anchor admin approves through an approver credential | `chain removeTrustAnchorAdmin`, `chain colludedChoices` | `trustAnchorAuthorityNeedsActiveAdmin` (chain, guarantee) |
+| S27 | attack | A removed trust anchor admin approves through an approver credential (shown with `TaViaCredential = true`) | `chain removeTrustAnchorAdmin`, `chain colludedChoices` | `trustAnchorAuthorityNeedsActiveAdmin` (chain, guarantee) |
 | S28 | attack | An endorsement changes more than the passkeys | `chain colludedChoices` | `endorsementChangesOnlyKeysAndStatus` (chain, definitional) |
+| S29 | attack | The operator logs a successor its passkey cannot endorse, to retire an honest approver credential (shown with `SuccessorRetires = true`) | `chain operatorLogsJunkSuccessor` | `issuerSignedCredentialsVerify` (chain, guarantee) |
+| S30 | honest | A revocation instruction stays valid after its signer is removed (shown with `Instructions = true`, `WitnessedRemovals = true`) | `chain instruct`, `chain removeOrgAdmin` | `anInstructionOutlivesItsSigner` (chain, observation) |
 <!-- mves:end scenarios -->
 
 ### How the scenarios connect
@@ -215,8 +235,9 @@ flowchart LR
 ```
 
 Solid arrows: a scenario leads into or depends on the next. Dotted arrows: a feature of the design closes an attack,
-as the [results](#results) show; rules (a) and (b) close S14, S22, S25 and S26 only with the witness. m-of-n closes
-nothing on its own (finding 3), so it has no arrow.
+as the [results](#results) show, if honest writes reach the witness. Rules (a) and (b) close S14, S22, S25 and S26
+only with the witness and only for a verifier that reads the complete witnessed credential log. The witness closes
+S18, S19 and S23 together with the check at `at`. m-of-n closes nothing on its own (finding 3), so it has no arrow.
 
 ## Guarantees
 
@@ -235,7 +256,8 @@ breaks only where that input or rule is switched off.
 | `noOrganisationWithoutTrustAnchorPasskey` | chain | checked | The operator alone makes no organisation credential verify. |
 | `trustAnchorAuthorityNeedsActiveAdmin` | chain | definitional where the verifier sees the key log (witness, current verifier) | Trust anchor authority needs a passkey that was a trust anchor admin passkey at `iat`. |
 | `endorsementChangesOnlyKeysAndStatus` | chain | definitional (§4.3 step 7) | An endorsement changes only the passkeys, the CRSet entry, `iat` and `jti`. |
-| `instructionNeedsAuthority` | chain | checked in the 2.0.0 and `chainDesign*` modules, not exercised in the combined ones | A revocation instruction needs a trust anchor admin, an admin of the issuer, or the holder, and a real target. |
+| `instructionNeedsAuthority` | chain | checked in the 2.0.0, `chainDesign*` and `chainCombinedRulesInstructions` modules, not exercised in the other combined ones | A revocation instruction needs a trust anchor admin, an admin of the issuer, or the holder, and a real target. |
+| `issuerSignedCredentialsVerify` | chain | checked in the rules modules without a CRSet (control `chainCombinedJunkSuccessor`) | Every credential the honest issuer signed through an approver credential that verifies, verifies itself; nothing the operator logs retires an honest approver credential. In the CRSet modules a snapshot published at the instant of an honest approval counts as revoking at that instant, so the property is not checked there. |
 | `publishedRevocationIsHonoured` | chain | definitional where the verifier sees the CRSet (witness, pinning) | A credential whose revocation was published approves nothing dated after the publish. |
 
 Residuals, each checked to break where it is open: `removalNotYetSeenIsWithheld` (keylog: every approval in an
@@ -253,13 +275,16 @@ Each result holds under these assumptions, and only within the [bounds](#bounds)
   Colluding former admins sign seats only, not entries that change m, recover or remove. A change of m signed by m
   colluders is not modelled.
 - The witness does not collude with the operator. One witness stands for a witness quorum.
-- Honest writes are not censored. An honest party treats a key log entry, a credential or a removal instruction as
-  done only once the witness has logged it. The operator can still delay or drop an honest entry before that. The
-  model does not include that move: with the witness, a withheld entry is noticed by its author, which makes
-  censorship detectable but not impossible.
-- Witness freshness: a verifier requires a key log head, credential log head and CRSet head cosigned at or after the
-  anchor time it checks. The model gives every verifier the latest cosigned head at once. A verifier that accepts a
-  head δ old leaves a window of δ in which a retirement is not yet visible to it (a residual, see below).
+- Honest writes reach the witness. The model has no move that delays or drops an honest key log entry, credential
+  or removal instruction before the witness logs it. Every "closes" on this page holds only under this assumption:
+  censoring an honest removal is a safety failure, not a delay, and reopens S18, S19, S23 and S26 (see
+  [Open design questions](#open-design-questions)).
+- The verifier reads the complete witnessed credential log (rules (a) and (b)); see
+  [Open design questions](#open-design-questions).
+- Witness freshness across logs: the model gives every verifier the latest cosigned head of every log at once.
+  Within one log the witnessed order decides, so the age of the head does not matter. Across logs it does: a
+  credential's approval is checked against the trust anchor key log (S23, S27) and against the CRSet (S21), and a
+  verifier that accepts a key log or CRSet head δ old does not see a removal or revocation from the last δ.
 - A passkey lost to the operator speaks for its holder until the holder's successor credential is witnessed. In the
   model the operator uses a lost passkey only after the rotation; between the loss and the rotation nothing tells a
   verifier that the passkey is in the wrong hands.
@@ -273,14 +298,15 @@ Every "closes" below names a module where the property holds with the feature an
 it. "Definitional" marks a result that follows from what `chain.qnt` lets the verifier see, not from a mechanism the
 model checks (see [Abstractions](#bounds)).
 
-| Weakness (scenario) | m-of-n | Witness | Org logs | CRSet | Rules (a) and (b), with the witness |
+| Weakness (scenario) | m-of-n | Witness, with the check at `at` | Org logs | CRSet | Rules (a) and (b), with the witness, given a verifier that reads the complete witnessed credential log |
 | --- | --- | --- | --- | --- | --- |
-| Withheld or back-dated trust anchor approval, `removalNotYetSeenIsWithheld` (S18, S19, S23) | no: breaks once m is lowered (`logCombinedQuorum`) | closes it (`logCombinedWitness`, `logCombinedFull`; control `logCombinedFullNoWitness`) | – | – | – |
-| Removed trust anchor admin, fresh verifier, `trustAnchorAuthorityNeedsActiveAdmin` (S23, S27) | – | closes it, definitional (`chainCombinedWitness`; control `chainCombinedFresh`) | – | – | – |
+| Withheld or back-dated trust anchor approval, `removalNotYetSeenIsWithheld` (S18, S19, S23) | no: breaks once m is lowered (`logCombinedQuorum`) | closes it if honest writes reach the witness (`logCombinedWitness`, `logCombinedFull`; controls `logCombinedFullNoWitness`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`) | – | – | – |
+| Removed trust anchor admin, fresh verifier, `trustAnchorAuthorityNeedsActiveAdmin` (S23, S27) | – | closes it if honest writes reach the witness, definitional (`chainCombinedWitness`; control `chainCombinedFresh`) | – | – | – |
 | Split view of the CRSet, `publishedRevocationIsHonoured` (S21) | – | definitional | – | with pinning, definitional (`chainCombinedCrset`; control `chainCombinedCrsetNoPinning`) | – |
-| Removed organisation admin, `removedOrgAdminApprovesNothingNew` (S26) | – | no | for a current verifier, definitional (`chainCombinedOrgLogs`) | no: the operator decides when to publish | rule (b) closes it (`chainCombinedRules`; controls `chainCombinedSuccessorRule`, `chainCombinedRulesNoWitness`) |
-| Retired passkey endorses, `retiredPasskeyEndorsesNothing` (S14, S25) | – | no | no | no: the operator decides when to publish | rules (a) and (b) close it (`chainCombinedRules`, `chainCombinedFullRules`; controls as above) |
-| Back-dating, `approvalsSignedWhileActive` (S14, S22) | – | needed | – | no | rules (a) and (b) close it, with the witnessed time |
+| Removed organisation admin, `removedOrgAdminApprovesNothingNew` (S26) | – | no | for a current verifier, definitional (`chainCombinedOrgLogs`) | no: the operator decides when to publish | rule (b) closes it if honest writes reach the witness (`chainCombinedRules`; controls `chainCombinedSuccessorRule`, `chainCombinedRulesNoWitness`) |
+| Retired passkey endorses, `retiredPasskeyEndorsesNothing` (S14, S25) | – | no | no | no: the operator decides when to publish | rules (a) and (b) close it if honest writes reach the witness (`chainCombinedRules`, `chainCombinedFullRules`; controls `chainCombinedRemovalRuleOnly`, `chainCombinedRulesNoWitness`) |
+| Back-dating, `approvalsSignedWhileActive` (S14, S22) | – | needed | – | no | rules (a) and (b) close it, with the witnessed time, if honest writes reach the witness |
+| Junk successor retires an honest credential, `issuerSignedCredentialsVerify` (S29) | – | – | – | – | rule (a) counting only verified successors keeps it (`chainCombinedRules`; control `chainCombinedJunkSuccessor`) |
 | Operator alone forges a credential, `noMemberWithoutOrgAdminPasskey`, `noOrganisationWithoutTrustAnchorPasskey` (S17) | – | – | – | – | verifying the approver chain closes it (every module; control `chainUnverifiedApprover`) |
 
 "–" means the feature does not touch that weakness. The generated matrices and the evidence table below give every
@@ -304,11 +330,17 @@ verdict.
    (m = 1) and `logCombinedQuorumGenesisOnly` (one admin seats and removes) break it with fewer steps.
    `logCombinedQuorumK1NoAtCheck` shows that at this bound a removal followed by a colluded approval is expressible:
    without the check at `at`, `removedAdminApprovesNothingNew` breaks.
-4. **The witness closes the key log residual.** `logCombinedWitness` (one approver), `logCombinedWitnessNoPinning`
-   (no head of the verifier's own) and `logCombinedFull` (m-of-n, the operator holding both founders' passkeys once
-   they are former admins) hold everything; the control `logCombinedFullNoWitness` breaks. The witness fixes the time
-   of every entry and refuses any history that is not an extension of the last one it cosigned, so a withheld removal
-   and a back-dated approval both fail. At this bound two founders cannot both be removed by log entries (that needs
+4. **The witness, with the check at `at`, closes the key log residual.** `logCombinedWitness` (one approver),
+   `logCombinedWitnessNoPinning` (no head of the verifier's own) and `logCombinedFull` (m-of-n, the operator holding
+   both founders' passkeys once they are former admins) hold everything. The control `logCombinedFullNoWitness`
+   breaks without the witness. The controls `logCombinedWitnessNoAtCheck` and `logCombinedFullNoAtCheck` break
+   without the check at `at` (the approving passkey must be active at the entry's witnessed `at`, not only at
+   `iat`): the operator logs, after the founders' passkeys have lapsed, a seat dated while they were active, and
+   `removedAdminApprovesNothingNew` and `removalNotYetSeenIsWithheld` both break. In `logCombinedFullNoAtCheck`
+   (m = 2) the seat carries both former founders' approvals, so the two-colluder path is reachable at this bound and
+   is the check at `at` that stops it. The witness fixes the time of every entry and refuses any history that is not
+   an extension of the last one it cosigned; the check at `at` then rejects an approval by a passkey that was no
+   longer active at that time. At this bound two founders cannot both be removed by log entries (that needs
    four entries), so `logCombinedFull` covers former admins who lapsed or were removed and lapsed, not two removals.
    The argument for any number of removed colluders: each approval is checked on its own against the witnessed log
    at its witnessed `at`, and a removal the witness has logged stands before it, so no colluder's approval passes,
@@ -320,11 +352,19 @@ verdict.
    the operator runs the issuer, so it can get its own credential witnessed between the successor and the snapshot.
    The CRSet still works where the operator has published: `publishedRevocationIsHonoured` holds with pinning
    (`chainCombinedCrset`) and breaks without it (`chainCombinedCrsetNoPinning`).
-6. **Retirement by the witnessed order closes the chain residuals.** `chainCombinedRules` (witness, rules (a) and
-   (b), no CRSet, no organisation logs) and `chainCombinedFullRules` (everything) hold every guarantee and every
-   residual. With rule (a) alone, `chainCombinedSuccessorRule` still breaks all three residuals through a removed
-   admin's passkey, which no successor retires. Without the witness, `chainCombinedRulesNoWitness` breaks them all:
-   the operator keeps the credential log and hides the successor and the removal.
+6. **Retirement by the witnessed order closes the chain residuals, given a verifier that reads the complete
+   witnessed credential log.** `chainCombinedRules` (witness, rules (a) and (b), no CRSet, no organisation logs) and
+   `chainCombinedFullRules` (everything) hold every guarantee and every residual. With rule (a) alone,
+   `chainCombinedSuccessorRule` still breaks all three residuals through a removed admin's passkey, which no
+   successor retires. With rule (b) alone, `chainCombinedRemovalRuleOnly` breaks them through a passkey replaced by
+   recovery, which no removal retires. Without the witness, `chainCombinedRulesNoWitness` breaks them all: the
+   operator keeps the credential log and hides the successor and the removal. Rule (a) must count only successors
+   whose own chain verifies: in `chainCombinedJunkSuccessor`, where it counts any successor, the operator logs a
+   successor endorsed by a passkey B's credential does not list, and the member B approves afterwards no longer
+   verifies (`issuerSignedCredentialsVerify` breaks). `chainCombinedRulesInstructions` adds revocation instructions
+   and member rotation and holds everything, `instructionNeedsAuthority` included; an instruction signed by B stays
+   accepted after B is removed (`anInstructionOutlivesItsSigner`), because it is checked at its own witnessed
+   position.
 7. **The operator-alone guarantees rest on verifying the approver chain.** Every module holds
    `noMemberWithoutOrgAdminPasskey` and `noOrganisationWithoutTrustAnchorPasskey`. In the control
    `chainUnverifiedApprover`, where the verifier trusts an embedded approver credential without verifying it, the
@@ -332,30 +372,75 @@ verdict.
 
 ### The smallest design that closes everything
 
-Within the bounds and under the [assumptions](#assumptions), two things close every guarantee and every residual:
+Within the bounds, under every [assumption](#assumptions), and **given a verifier that reads the complete
+witnessed credential log**, these close every guarantee and every residual:
 
-- **the witness**, for the trust anchor key log (`logCombinedWitness`); and
-- **the witness logging every credential and removal instruction, with rules (a) and (b)**, for the chain
-  (`chainCombinedRules`).
+- for the trust anchor key log: **the witness with the check at `at`** (`logCombinedWitness`; controls
+  `logCombinedFullNoWitness`, `logCombinedWitnessNoAtCheck`);
+- for the chain: **the witness logging every credential and removal instruction, rules (a) and (b), rule (a)
+  counting only verified successors, and the verifier verifying every embedded approver credential's chain**
+  (`chainCombinedRules`, `chainCombinedRulesInstructions`; controls `chainCombinedRulesNoWitness`,
+  `chainCombinedSuccessorRule`, `chainCombinedRemovalRuleOnly`, `chainCombinedJunkSuccessor`,
+  `chainUnverifiedApprover`).
 
-m-of-n, organisation key logs, pinning and the CRSet are not needed for these properties. m-of-n narrows what a
-single stolen or former passkey can do without a witness, but only while m stays above the number of colluders. The
-CRSet keeps its use for consumers that check revocation status, not as the way a passkey is retired. Pinning is not
-needed with the witness (`logCombinedWitnessNoPinning`).
+The assumptions this rests on, in short: passkeys and signatures are unforgeable; the witness does not collude with
+the operator; honest writes reach the witness; recovery shareholders do not collude; the verifier is configured with
+the first key log entry; the verifier holds current key log and CRSet heads (freshness across logs); and a passkey
+lost to the operator is used only after its holder's successor is witnessed.
+
+m-of-n, pinning and the CRSet are not needed for these properties. m-of-n narrows what a single stolen or former
+passkey can do without a witness, but only while m stays above the number of colluders. The CRSet keeps its use for
+consumers that check revocation status, not as the way a passkey is retired. Pinning is not needed with the witness
+(`logCombinedWitnessNoPinning`). An earlier version of this page said organisation key logs are not needed either.
+That is withdrawn: rules (a) and (b) need a way for a verifier to learn that an approver credential was not retired,
+and a per-organisation log is one candidate (see [Open design questions](#open-design-questions)).
 
 Approval freshness (binding an approval to a recent challenge from the issuer) is not needed. A challenge proves at
 most that the approval was made after the challenge was issued, and the operator issues the challenges, so it can
 hand a retired passkey an old one. Every open attack dates a late approval early. Closing it needs proof that the
 approval existed before the passkey was retired, from a party other than the operator, which the witness gives.
 
+### Open design questions
+
+These are open for the design review. The model does not answer them.
+
+1. **How does a verifier learn that an approver credential was not retired?** Rules (a) and (b) need the absence
+   of an earlier successor or removal of approver credential AC in the witnessed credential log. In the model the
+   verifier reads the whole log (`retiredBefore` in `chain.qnt` scans every credential and removal). A real verifier
+   gets the presented credentials and their inclusion proofs, and an inclusion proof cannot show absence. Candidates:
+   - a witnessed log per organisation or per approver credential, whose head the verifier fetches, so absence is
+     "not in this short log before this position": this is the organisation key log of issue #20;
+   - a verifiable map from approver credential to its retirement position, cosigned by the witness, with
+     non-inclusion proofs.
+
+   Reading the whole credential log prefix conflicts with §2 of the spec: the authenticators in it link a holder's
+   credentials across verifiers. Each candidate has to be weighed against that. This is why the claim that
+   organisation key logs are not needed is withdrawn.
+2. **Non-atomic issuance.** A passkey signs an approval and the issuer logs the credential later. A rotation or
+   removal of the approver logged in between voids the approval, since its witnessed position follows the
+   retirement. Does the issuer re-request the approval, and who sees the failure? The model logs a credential at the
+   moment it is signed.
+3. **Last-resort re-seat by the trust anchor.** When the trust anchor re-seats an organisation's admin (§4.3 step 7),
+   the old approver credential stays live unless the re-seat comes with a rule (b) removal of it. Should the re-seat
+   always carry that removal?
+4. **The first successor wins.** Under rule (a) the first witnessed successor of AC retires it. A thief who holds B0
+   before the holder's rotation is logged can log a successor first, and the takeover is then permanent; only the
+   trust anchor's re-seat (question 3) can undo it. The model excludes this: the operator's endorsement through a
+   lost passkey (`fromLostB` in `colludedChoices`) is available only once `retiredAt(B0) <= now`, after the honest
+   rotation. What should a holder be able to do against an earlier successor?
+5. **Censorship of an honest removal.** If the operator keeps an honest removal or successor from reaching the
+   witness, nothing retires the old credential. This is a safety failure, not a delay: it reopens S18, S19, S23 and
+   S26. Every "closes" on this page assumes honest writes reach the witness. How does an author get a removal to the
+   witness without the operator?
+
 ### What stays open
 
-- **Freshness window δ.** A verifier that accepts a cosigned head δ old does not yet see a retirement from the last
-  δ. The spec change in §7 makes δ explicit; within δ, S14, S23 and S25 stay open.
+- **Freshness across logs.** Within one log the witnessed order decides. Across logs a verifier that accepts a key
+  log or CRSet head δ old does not see a removal or revocation from the last δ: S23 and S27 stay open within δ
+  against the trust anchor key log, S21 against the CRSet. The spec change in §7 makes δ explicit.
 - **A lost passkey before its successor is witnessed.** Between losing a passkey and the witnessed successor, the
-  passkey speaks for its holder. Only the holder can shorten that window.
-- **Censorship.** The operator can delay or drop an honest entry, credential or removal before the witness logs it.
-  The author notices, because they wait for the witness, but cannot force it.
+  passkey speaks for its holder. Only the holder can shorten that window, and see question 4.
+- **Censorship.** See question 5.
 - **Colluding recovery shareholders, and m colluders lowering m.** Not modelled; the first is an assumption, the
   second follows the argument of finding 4 when there is a witness.
 - **Larger histories.** Every result is bounded (see [Bounds](#bounds)).
@@ -372,6 +457,8 @@ approval existed before the passkey was retired, from a party other than the ope
 | `logCombinedWitnessNoPinning` | 1, no pinning | yes | holds | holds | holds | holds | holds |
 | `logCombinedFull` | 2 of 2, 2 colluders | yes | holds | holds | holds | holds | holds |
 | `logCombinedFullNoWitness` | 2 of 2, 2 colluders | no | – | – | – | – | **violated** |
+| `logCombinedWitnessNoAtCheck` | 1, no check at `at` | yes | – | – | **violated** | – | **violated** |
+| `logCombinedFullNoAtCheck` | 2 of 2, 2 colluders, no check at `at` | yes | – | – | **violated** | – | **violated** |
 <!-- mves:end logMatrix -->
 
 <!-- mves:begin chainMatrix -->
@@ -387,7 +474,10 @@ approval existed before the passkey was retired, from a party other than the ope
 | `chainCombinedFull` | yes | yes | cadence, pinned | no | fresh | holds | holds | holds | holds | holds | **violated** | **violated** |
 | `chainCombinedFullNoWitness` | no | yes | cadence, pinned | no | fresh | – | – | **violated** | **violated** | **violated** | **violated** | **violated** |
 | `chainCombinedSuccessorRule` | yes | no | no | a | fresh | holds | holds | holds | – | **violated** | **violated** | **violated** |
+| `chainCombinedRemovalRuleOnly` | yes | no | no | b | fresh | – | – | – | – | **violated** | **violated** | **violated** |
 | `chainCombinedRules` | yes | no | no | a, b | fresh | holds | holds | holds | – | holds | holds | holds |
+| `chainCombinedJunkSuccessor` | yes | no | no | a counting unverified successors, b | fresh | – | – | – | – | – | – | – |
+| `chainCombinedRulesInstructions` | yes | no | no | a, b; instructions, member rotation | fresh | holds | holds | holds | – | holds | holds | holds |
 | `chainCombinedRulesNoWitness` | no | no | no | a, b | fresh | – | – | – | – | **violated** | **violated** | **violated** |
 | `chainCombinedFullRules` | yes | yes | cadence, pinned | a, b | fresh | holds | holds | holds | holds | holds | holds | holds |
 | `chainUnverifiedApprover` | no | no | no | approver chain not verified | fresh | **violated** | **violated** | – | – | – | – | – |
@@ -398,44 +488,47 @@ approval existed before the passkey was retired, from a party other than the ope
 | --- | --- | --- | --- |
 | `operatorAloneSeatsNoAdmin` | keylog | `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals` | `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
 | `operatorAloneCannotEmptyAdmins` | keylog | `logV200`, `logV200Pinned` | `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
-| `removedAdminApprovesNothingNew` | keylog | `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignNoAtCheck`, `logCombinedQuorumK1NoAtCheck` | `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
+| `removedAdminApprovesNothingNew` | keylog | `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignNoAtCheck`, `logCombinedQuorumK1NoAtCheck`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck` | `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
 | `pinnedVerifierRejectsFork` | keylog | `logV200` | `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
-| `removalNotYetSeenIsWithheld` | keylog | `logV200`, `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumGenesisOnly`, `logCombinedFullNoWitness` | `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
+| `removalNotYetSeenIsWithheld` | keylog | `logV200`, `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumGenesisOnly`, `logCombinedFullNoWitness`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck` | `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
 | `noRecoveryAfterAllAdminsLost` | keylog | none | `logDesignGenesisOnly` |
-| `noMemberWithoutOrgAdminPasskey` | chain | `chainUnverifiedApprover` | `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedFullRules` |
-| `noOrganisationWithoutTrustAnchorPasskey` | chain | `chainUnverifiedApprover` | `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedFullRules` |
-| `trustAnchorAuthorityNeedsActiveAdmin` | chain | `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainCombinedFresh`, `chainCombinedCrsetFresh`, `chainCombinedFullNoWitness` | `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedFullRules` |
-| `endorsementChangesOnlyKeysAndStatus` | chain | none | `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedFullRules` |
-| `instructionNeedsAuthority` | chain | `chainAt82c4c76`, `chainV200NoTargetCheck` | `chainV200`, `chainDesign`, `chainDesignOrgLogs` |
-| `removedOrgAdminApprovesNothingNew` | chain | `chainAt82c4c76`, `chainV200`, `chainDesign`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedCrset`, `chainCombinedCrsetNoPinning`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFullNoWitness`, `chainCombinedSuccessorRule`, `chainCombinedRulesNoWitness` | `chainDesignOrgLogs`, `chainCombinedOrgLogs`, `chainCombinedFull`, `chainCombinedRules`, `chainCombinedFullRules` |
-| `retiredPasskeyEndorsesNothing` | chain | `chainAt82c4c76`, `chainV200`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetNoPinning`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedFullNoWitness`, `chainCombinedSuccessorRule`, `chainCombinedRulesNoWitness` | `chainCombinedRules`, `chainCombinedFullRules` |
-| `approvalsSignedWhileActive` | chain | `chainAt82c4c76`, `chainV200`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetNoPinning`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedFullNoWitness`, `chainCombinedSuccessorRule`, `chainCombinedRulesNoWitness` | `chainCombinedRules`, `chainCombinedFullRules` |
+| `noMemberWithoutOrgAdminPasskey` | chain | `chainUnverifiedApprover` | `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules` |
+| `noOrganisationWithoutTrustAnchorPasskey` | chain | `chainUnverifiedApprover` | `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules` |
+| `trustAnchorAuthorityNeedsActiveAdmin` | chain | `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainCombinedFresh`, `chainCombinedCrsetFresh`, `chainCombinedFullNoWitness` | `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules` |
+| `endorsementChangesOnlyKeysAndStatus` | chain | none | `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules` |
+| `instructionNeedsAuthority` | chain | `chainAt82c4c76`, `chainV200NoTargetCheck` | `chainV200`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedRulesInstructions` |
+| `removedOrgAdminApprovesNothingNew` | chain | `chainAt82c4c76`, `chainV200`, `chainDesign`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedCrset`, `chainCombinedCrsetNoPinning`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFullNoWitness`, `chainCombinedSuccessorRule`, `chainCombinedRemovalRuleOnly`, `chainCombinedRulesNoWitness` | `chainDesignOrgLogs`, `chainCombinedOrgLogs`, `chainCombinedFull`, `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules` |
+| `retiredPasskeyEndorsesNothing` | chain | `chainAt82c4c76`, `chainV200`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetNoPinning`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedFullNoWitness`, `chainCombinedSuccessorRule`, `chainCombinedRemovalRuleOnly`, `chainCombinedRulesNoWitness` | `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules` |
+| `approvalsSignedWhileActive` | chain | `chainAt82c4c76`, `chainV200`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetNoPinning`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedFullNoWitness`, `chainCombinedSuccessorRule`, `chainCombinedRemovalRuleOnly`, `chainCombinedRulesNoWitness` | `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules` |
 | `publishedRevocationIsHonoured` | chain | `chainCombinedCrsetNoPinning`, `chainCombinedCrsetFresh`, `chainCombinedFullNoWitness` | `chainCombinedCrset`, `chainCombinedFull`, `chainCombinedFullRules` |
+| `issuerSignedCredentialsVerify` | chain | `chainCombinedJunkSuccessor` | `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedRulesInstructions` |
 <!-- mves:end evidence -->
 
 <!-- mves:begin numbers -->
 | Module | States | Transitions | Seconds |
 | --- | --- | --- | --- |
-| `logV200` | 101365 | 1657481 | 575 |
-| `logV200Pinned` | 18759 | 175577 | 295 |
-| `logV200PinnedSignedRemovals` | 11676 | 84159 | 289 |
-| `logDesignRecovery` | 7338 | 54528 | 328 |
-| `logDesignGenesisOnly` | 5764 | 43683 | 346 |
-| `logDesignNoAtCheck` | 8836 | 62933 | 291 |
+| `logV200` | 101365 | 1657481 | 558 |
+| `logV200Pinned` | 18759 | 175577 | 307 |
+| `logV200PinnedSignedRemovals` | 11676 | 84159 | 307 |
+| `logDesignRecovery` | 7338 | 54528 | 344 |
+| `logDesignGenesisOnly` | 5764 | 43683 | 361 |
+| `logDesignNoAtCheck` | 8836 | 62933 | 299 |
 | `chainAt82c4c76` | 1070222 | 1439549 | 3339 |
 | `chainV200` | 1070222 | 1439549 | 4353 |
 | `chainV200NoTargetCheck` | 1070222 | 1439549 | 3228 |
 | `chainDesign` | 1041202 | 1399423 | 5116 |
 | `chainDesignOrgLogs` | 1041202 | 1399423 | 5774 |
-| `logCombinedMinimal` | 10901 | 168440 | 435 |
-| `logCombinedQuorum` | 26421 | 561132 | 1398 |
-| `logCombinedQuorumK1` | 107256 | 1545945 | 1584 |
-| `logCombinedQuorumK1NoAtCheck` | 129538 | 1675863 | 1792 |
-| `logCombinedQuorumGenesisOnly` | 116362 | 1689768 | 794 |
-| `logCombinedWitness` | 6309 | 109620 | 61 |
-| `logCombinedWitnessNoPinning` | 6309 | 110570 | 64 |
-| `logCombinedFull` | 21273 | 393326 | 199 |
-| `logCombinedFullNoWitness` | 29306 | 576000 | 340 |
+| `logCombinedMinimal` | 10901 | 168440 | 453 |
+| `logCombinedQuorum` | 26421 | 561132 | 1395 |
+| `logCombinedQuorumK1` | 107256 | 1545945 | 1617 |
+| `logCombinedQuorumK1NoAtCheck` | 129538 | 1675863 | 2169 |
+| `logCombinedQuorumGenesisOnly` | 116362 | 1689768 | 920 |
+| `logCombinedWitness` | 6309 | 109620 | 65 |
+| `logCombinedWitnessNoPinning` | 6309 | 110570 | 65 |
+| `logCombinedFull` | 21273 | 393326 | 221 |
+| `logCombinedFullNoWitness` | 29306 | 576000 | 380 |
+| `logCombinedWitnessNoAtCheck` | 7168 | 113751 | 151 |
+| `logCombinedFullNoAtCheck` | 21905 | 397390 | 357 |
 | `chainCombinedMinimal` | 28733 | 33471 | 292 |
 | `chainCombinedFresh` | 28733 | 33471 | 277 |
 | `chainCombinedOrgLogs` | 28733 | 33471 | 314 |
@@ -445,10 +538,13 @@ approval existed before the passkey was retired, from a party other than the ope
 | `chainCombinedWitness` | 28733 | 33471 | 304 |
 | `chainCombinedFull` | 321855 | 395459 | 2222 |
 | `chainCombinedFullNoWitness` | 321855 | 395459 | 568 |
-| `chainCombinedSuccessorRule` | 28733 | 33471 | 304 |
-| `chainCombinedRules` | 28733 | 33471 | 160 |
-| `chainCombinedRulesNoWitness` | 28733 | 33471 | 129 |
-| `chainCombinedFullRules` | 321855 | 395459 | 1477 |
+| `chainCombinedSuccessorRule` | 30659 | 35811 | 561 |
+| `chainCombinedRemovalRuleOnly` | 28733 | 33471 | 204 |
+| `chainCombinedRules` | 30659 | 35811 | 298 |
+| `chainCombinedJunkSuccessor` | 30659 | 35811 | 121 |
+| `chainCombinedRulesInstructions` | 198852 | 254210 | 884 |
+| `chainCombinedRulesNoWitness` | 30659 | 35811 | 200 |
+| `chainCombinedFullRules` | 341448 | 418141 | 2139 |
 | `chainUnverifiedApprover` | 29768 | 34725 | 115 |
 <!-- mves:end numbers -->
 
@@ -470,7 +566,8 @@ smallest history that shows a weakness is a few steps long. Larger bounds were n
   two steps; at most eight credentials; one operator signature without the issuer duties. Revocation instructions and
   the member's own rotation are switched off (`Instructions`, `MemberRotation`): `instructionNeedsAuthority` is then
   not exercised and not counted, and B's lost-passkey rotation (S10) stands in for S09 in the retired-passkey attack.
-  They stay checked in the 2.0.0 and `chainDesign*` modules.
+  They stay checked in the 2.0.0 and `chainDesign*` modules, and `chainCombinedRulesInstructions` switches both on
+  with rules (a) and (b), at most seven credentials, one instruction and a clock of 0 to 1.
 - Negative controls check only the properties their missing feature should break.
 - The 2.0.0 and earlier modules: A1, A2, recovery holder R and logs of three entries (keylog); at most eight
   credentials and no recovery passkey (chain).
@@ -526,15 +623,18 @@ maps. Both are open. Every result on this page therefore holds within the bounds
 - §4.5, §7: the verifier is configured with the first entry and pins the head it accepted.
 - §4.5, §7 (new section): witnessed heads; the verifier takes `at` from the witness statement and accepts only the
   head the witness cosigned last.
-- §7 (new): the verifier requires every head it relies on (key log, credential log, CRSet) to be cosigned at or
-  after the anchor time it checks, within a stated δ, and fails closed otherwise.
+- §7 (new): the verifier requires the trust anchor key log head and the CRSet head it checks a credential against to
+  be cosigned at or after the credential's witnessed time, within a stated δ, and fails closed otherwise.
 - §4.3 (new): the witness logs every credential and every removal instruction the issuer signs; a credential carries
   proof of its inclusion and its witnessed time, and the verifier checks the approval at that time as well as at
   `iat`.
 - §4.3 step 7 (new), rule (a): an approval or endorsement through approver credential AC is invalid when the witness
-  logged it after an endorsed successor of AC.
-- §4.3 step 7 (new), rule (b): removing an admin is a witnessed instruction naming their credential; an approval or
-  endorsement through that credential logged after it is invalid.
+  logged it after a successor of AC whose own chain verifies.
+- §4.3 step 7 (new), rule (b): removing an admin is a witnessed instruction naming their credential; an approval,
+  endorsement or instruction through that credential logged after it is invalid, and an instruction is checked at
+  its own witnessed position.
+- Rules (a) and (b) need a way to show the absence of an earlier successor or removal; open (see
+  [Open design questions](#open-design-questions)).
 - §4.3 step 5.2, §7 (new section "revocation snapshot chain"): the verifier checks the approver credential's CRSet
   status at each anchor time, pins the CRSet head, walks `prev` links and fails closed on a fork.
 - §4.3 step 5.2 (issue #20): organisation admins approve through a key log of their organisation.
@@ -544,8 +644,9 @@ maps. Both are open. Every result on this page therefore holds within the bounds
 ## Not replayable until implemented
 
 `tests/typescript/harbour/keylog.model.test.ts` replays walks of `logV200` against `replayTrustAnchorKeyLog` and
-`keysAt`: the 2.0.0 key log, which the code implements. The stored walks include revocation by `jti`: 3 of the
-3041 walks rotate a credential, drop an entry and then revoke by the rotated credential's `jti`. None of the combined design has code yet, so none of it is
+`keysAt`: the 2.0.0 key log, which the code implements. Revocation matches by `jti` alone in both. The stored walks
+cover revocation after a dropped entry only thinly: 3 of the 3041 walks rotate a credential, drop an entry and then
+revoke by the rotated credential's `jti`. None of the combined design has code yet, so none of it is
 replayed: m-of-n entries and threshold changes, recovery shares, the witness, signed `passkey_revoked`, the check at
 `at`, pinning, organisation key logs, recovery passkeys, CRSet checks in the verifier, and rules (a) and (b). Each
 gets a replay once it is implemented.
@@ -908,6 +1009,32 @@ Module `logCombinedFullNoWitness`: 29306 reachable states and 576000 transitions
 | `aSeatIsApprovedByQuorum` | observation | reached | m-of-n admins seat an admin. |
 <!-- mves:end logCombinedFullNoWitness -->
 
+<!-- mves:begin logCombinedWitnessNoAtCheck -->
+Module `logCombinedWitnessNoAtCheck`: 7168 reachable states and 113751 transitions, all explored.
+
+| Property | Kind | Result | Meaning |
+| --- | --- | --- | --- |
+| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |
+| `removalNotYetSeenIsWithheld` | invariant | violated |  |
+| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |
+| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |
+| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |
+| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |
+<!-- mves:end logCombinedWitnessNoAtCheck -->
+
+<!-- mves:begin logCombinedFullNoAtCheck -->
+Module `logCombinedFullNoAtCheck`: 21905 reachable states and 397390 transitions, all explored.
+
+| Property | Kind | Result | Meaning |
+| --- | --- | --- | --- |
+| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |
+| `removalNotYetSeenIsWithheld` | invariant | violated |  |
+| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |
+| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |
+| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |
+| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |
+<!-- mves:end logCombinedFullNoAtCheck -->
+
 <!-- mves:begin chainCombinedMinimal -->
 Module `chainCombinedMinimal`: 28733 reachable states and 33471 transitions, all explored.
 
@@ -1096,7 +1223,7 @@ Module `chainCombinedFullNoWitness`: 321855 reachable states and 395459 transiti
 <!-- mves:end chainCombinedFullNoWitness -->
 
 <!-- mves:begin chainCombinedSuccessorRule -->
-Module `chainCombinedSuccessorRule`: 28733 reachable states and 33471 transitions, all explored.
+Module `chainCombinedSuccessorRule`: 30659 reachable states and 35811 transitions, all explored.
 
 | Property | Kind | Result | Meaning |
 | --- | --- | --- | --- |
@@ -1107,6 +1234,7 @@ Module `chainCombinedSuccessorRule`: 28733 reachable states and 33471 transition
 | `removedOrgAdminApprovesNothingNew` | invariant | violated |  |
 | `retiredPasskeyEndorsesNothing` | invariant | violated |  |
 | `approvalsSignedWhileActive` | invariant | violated |  |
+| `issuerSignedCredentialsVerify` | invariant | holds |  |
 | `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |
 | `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |
 | `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |
@@ -1117,7 +1245,7 @@ Module `chainCombinedSuccessorRule`: 28733 reachable states and 33471 transition
 <!-- mves:end chainCombinedSuccessorRule -->
 
 <!-- mves:begin chainCombinedRules -->
-Module `chainCombinedRules`: 28733 reachable states and 33471 transitions, all explored.
+Module `chainCombinedRules`: 30659 reachable states and 35811 transitions, all explored.
 
 | Property | Kind | Result | Meaning |
 | --- | --- | --- | --- |
@@ -1128,6 +1256,7 @@ Module `chainCombinedRules`: 28733 reachable states and 33471 transitions, all e
 | `removedOrgAdminApprovesNothingNew` | invariant | holds |  |
 | `retiredPasskeyEndorsesNothing` | invariant | holds |  |
 | `approvalsSignedWhileActive` | invariant | holds |  |
+| `issuerSignedCredentialsVerify` | invariant | holds |  |
 | `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |
 | `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |
 | `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |
@@ -1138,7 +1267,7 @@ Module `chainCombinedRules`: 28733 reachable states and 33471 transitions, all e
 <!-- mves:end chainCombinedRules -->
 
 <!-- mves:begin chainCombinedRulesNoWitness -->
-Module `chainCombinedRulesNoWitness`: 28733 reachable states and 33471 transitions, all explored.
+Module `chainCombinedRulesNoWitness`: 30659 reachable states and 35811 transitions, all explored.
 
 | Property | Kind | Result | Meaning |
 | --- | --- | --- | --- |
@@ -1155,7 +1284,7 @@ Module `chainCombinedRulesNoWitness`: 28733 reachable states and 33471 transitio
 <!-- mves:end chainCombinedRulesNoWitness -->
 
 <!-- mves:begin chainCombinedFullRules -->
-Module `chainCombinedFullRules`: 321855 reachable states and 395459 transitions, all explored.
+Module `chainCombinedFullRules`: 341448 reachable states and 418141 transitions, all explored.
 
 | Property | Kind | Result | Meaning |
 | --- | --- | --- | --- |
@@ -1191,3 +1320,59 @@ Module `chainUnverifiedApprover`: 29768 reachable states and 34725 transitions, 
 | `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |
 | `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |
 <!-- mves:end chainUnverifiedApprover -->
+
+<!-- mves:begin chainCombinedRemovalRuleOnly -->
+Module `chainCombinedRemovalRuleOnly`: 28733 reachable states and 33471 transitions, all explored.
+
+| Property | Kind | Result | Meaning |
+| --- | --- | --- | --- |
+| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |
+| `retiredPasskeyEndorsesNothing` | invariant | violated |  |
+| `approvalsSignedWhileActive` | invariant | violated |  |
+| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |
+| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |
+| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |
+| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |
+| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |
+| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |
+| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |
+<!-- mves:end chainCombinedRemovalRuleOnly -->
+
+<!-- mves:begin chainCombinedJunkSuccessor -->
+Module `chainCombinedJunkSuccessor`: 30659 reachable states and 35811 transitions, all explored.
+
+| Property | Kind | Result | Meaning |
+| --- | --- | --- | --- |
+| `issuerSignedCredentialsVerify` | invariant | violated |  |
+| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |
+| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |
+| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |
+| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |
+| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |
+| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |
+| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |
+<!-- mves:end chainCombinedJunkSuccessor -->
+
+<!-- mves:begin chainCombinedRulesInstructions -->
+Module `chainCombinedRulesInstructions`: 198852 reachable states and 254210 transitions, all explored.
+
+| Property | Kind | Result | Meaning |
+| --- | --- | --- | --- |
+| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |
+| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |
+| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |
+| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |
+| `instructionNeedsAuthority` | invariant | holds | instructionNeedsAuthority: an accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. |
+| `removedOrgAdminApprovesNothingNew` | invariant | holds |  |
+| `retiredPasskeyEndorsesNothing` | invariant | holds |  |
+| `approvalsSignedWhileActive` | invariant | holds |  |
+| `issuerSignedCredentialsVerify` | invariant | holds |  |
+| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |
+| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |
+| `aPasskeyIsRotated` | observation | reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |
+| `aHolderRevokes` | observation | reached | A holder revokes their own credential. |
+| `anotherOrganisationIsRefused` | observation | reached | An admin of another organisation is refused. |
+| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |
+| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |
+| `anInstructionOutlivesItsSigner` | observation | reached | An instruction stays accepted after its signer's passkey is retired. |
+<!-- mves:end chainCombinedRulesInstructions -->

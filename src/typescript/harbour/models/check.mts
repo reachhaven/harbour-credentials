@@ -51,6 +51,9 @@ const CRSET = [...CHAIN_RESIDUALS, "publishedRevocationIsHonoured"];
 const [, RETIRED, BACKDATED] = CHAIN_RESIDUALS;
 const TA_ACTIVE = "trustAnchorAuthorityNeedsActiveAdmin";
 const PUBLISHED = "publishedRevocationIsHonoured";
+const ISSUER_SIGNED = "issuerSignedCredentialsVerify";
+const RULES_EXTRA = [...CHAIN_RESIDUALS, ISSUER_SIGNED];
+const NO_AT_CHECK = ["removedAdminApprovesNothingNew", LOG_RESIDUAL];
 const OPERATOR_ALONE = ["noMemberWithoutOrgAdminPasskey", "noOrganisationWithoutTrustAnchorPasskey"];
 /** Instructions and member rotation stay in the 2.0.0 and `chainDesign*` modules; the combined ones switch them off. */
 const SWITCHED_OFF = ["aPasskeyIsRotated", "aHolderRevokes", "anotherOrganisationIsRefused"];
@@ -93,6 +96,8 @@ const PLANS: Plan[] = [
   log("logCombinedWitnessNoPinning", [], "1, no pinning", true),
   log("logCombinedFull", [], "2 of 2, 2 colluders", true),
   control(log("logCombinedFullNoWitness", [LOG_RESIDUAL], "2 of 2, 2 colluders", false)),
+  control(log("logCombinedWitnessNoAtCheck", NO_AT_CHECK, "1, no check at `at`", true)),
+  control(log("logCombinedFullNoAtCheck", NO_AT_CHECK, "2 of 2, 2 colluders, no check at `at`", true)),
 
   chain("chainCombinedMinimal", CHAIN_RESIDUALS, { ...none, verifier: "current" }),
   chain("chainCombinedFresh", [TA_ACTIVE, ...CHAIN_RESIDUALS], { ...none, verifier: "fresh" }),
@@ -103,8 +108,14 @@ const PLANS: Plan[] = [
   chain("chainCombinedWitness", CHAIN_RESIDUALS, { ...none, witness: true, verifier: "fresh" }),
   chain("chainCombinedFull", [RETIRED, BACKDATED], { ...none, witness: true, orgLogs: true, crset: cadence, verifier: "fresh" }, CRSET),
   control(chain("chainCombinedFullNoWitness", [TA_ACTIVE, ...CRSET], { ...none, orgLogs: true, crset: cadence, verifier: "fresh" }, CRSET)),
-  chain("chainCombinedSuccessorRule", CHAIN_RESIDUALS, { ...none, witness: true, verifier: "fresh", rules: "a" }),
-  chain("chainCombinedRules", [], { ...none, witness: true, verifier: "fresh", rules: "a, b" }),
+  chain("chainCombinedSuccessorRule", CHAIN_RESIDUALS, { ...none, witness: true, verifier: "fresh", rules: "a" }, RULES_EXTRA),
+  control(chain("chainCombinedRemovalRuleOnly", CHAIN_RESIDUALS, { ...none, witness: true, verifier: "fresh", rules: "b" })),
+  chain("chainCombinedRules", [], { ...none, witness: true, verifier: "fresh", rules: "a, b" }, RULES_EXTRA),
+  control(chain("chainCombinedJunkSuccessor", [ISSUER_SIGNED], { ...none, witness: true, verifier: "fresh", rules: "a counting unverified successors, b" })),
+  {
+    ...chain("chainCombinedRulesInstructions", [], { ...none, witness: true, verifier: "fresh", rules: "a, b; instructions, member rotation" }, RULES_EXTRA),
+    unreached: [], notExercised: [],
+  },
   control(chain("chainCombinedRulesNoWitness", CHAIN_RESIDUALS, { ...none, verifier: "fresh", rules: "a, b" })),
   chain("chainCombinedFullRules", [], { witness: true, orgLogs: true, crset: cadence, verifier: "fresh", rules: "a, b" }, CRSET),
   control(chain("chainUnverifiedApprover", OPERATOR_ALONE, { ...none, verifier: "fresh", rules: "approver chain not verified" })),
@@ -127,6 +138,12 @@ for (const plan of PLANS) {
   const model: Model = plan.spec === "keylog.qnt" ? "keylog" : "chain";
   for (const name of [...invariantsOf(plan), ...observationsOf(plan.spec, plan.main)]) checked[model].add(name);
 }
+/** The constants a module imports its model with, by name. */
+const paramsOf = (spec: string, main: string): Record<string, string> => {
+  const text = readFileSync(here(spec), "utf8");
+  const args = text.slice(text.indexOf(`module ${main} {`)).match(/import \w+\(([^]*?)\)\.\*/)![1];
+  return Object.fromEntries([...args.matchAll(/(\w+) = ("[^"]*"|Set\([^)]*\)|\w+)/g)].map((m) => [m[1], m[2].replace(/"/g, "")]));
+};
 /** The actions, definitions and values a model's text declares, which the catalogue names. */
 const namesOf = (spec: string) =>
   new Set([...readFileSync(here(spec), "utf8").matchAll(/^\s*(?:pure )?(?:action|def|val) (\w+)/gm)].map((m) => m[1]));
@@ -221,11 +238,12 @@ async function writeDocs(): Promise<void> {
 await writeDocs();
 
 const unshown = checkShown(PLANS.filter((p) => results[p.main]).map((p) => ({
-  model: (p.spec === "keylog.qnt" ? "keylog" : "chain") as Model, verdicts: results[p.main].verdicts,
+  model: (p.spec === "keylog.qnt" ? "keylog" : "chain") as Model, params: paramsOf(p.spec, p.main),
+  verdicts: results[p.main].verdicts,
 })));
 if (unshown.length) {
   failed = true;
-  console.error(`Scenarios without a property shown to break or be reached in any module:\n${unshown.join("\n")}`);
+  console.error(`Scenarios without a property shown to break or be reached in a module with their switches:\n${unshown.join("\n")}`);
 }
 
 process.exit(failed ? 1 : 0);
