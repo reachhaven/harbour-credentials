@@ -13,18 +13,23 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { evidenceTable, formatCounterexample, updateDocument, verify } from "@reachhaven/mves-check";
 
-import { catalogueTable, checkCatalogue, type Model } from "./scenarios.mts";
+import { catalogueTable, checkCatalogue, checkShown, type Model } from "./scenarios.mts";
 
 const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const README = here("README.md");
 const PAGE = here("../../../../docs/specs/passkey-evidence-model.md");
 const RESULTS = here("results.json");
 
-type Features = { mOfN: string; witness: boolean; orgLogs: boolean; crset: string; verifier: string };
-/** `unreached`: observations the module's switches make unreachable (`Instructions` and `MemberRotation` off). */
-/** `only`: a negative control checks just the properties its missing feature should break. */
+type Features = { mOfN: string; witness: boolean; orgLogs: boolean; crset: string; verifier: string; rules: string };
+/**
+ * A module's plan: the properties that must break (`violated`), the residuals checked beside its invariants
+ * (`extra`), the observations its switches make unreachable (`unreached`), the properties its switches leave
+ * unexercised, which are neither checked nor counted (`notExercised`), and, for a negative control, the only
+ * properties it checks (`only`).
+ */
 type Plan = {
-  spec: string; main: string; violated: string[]; extra?: string[]; features?: Features; unreached?: string[]; only?: string[];
+  spec: string; main: string; violated: string[]; extra?: string[]; features?: Features; unreached?: string[];
+  notExercised?: string[]; only?: string[];
 };
 
 const LOG_GUARANTEES = [
@@ -46,25 +51,27 @@ const CRSET = [...CHAIN_RESIDUALS, "publishedRevocationIsHonoured"];
 const [, RETIRED, BACKDATED] = CHAIN_RESIDUALS;
 const TA_ACTIVE = "trustAnchorAuthorityNeedsActiveAdmin";
 const PUBLISHED = "publishedRevocationIsHonoured";
+const OPERATOR_ALONE = ["noMemberWithoutOrgAdminPasskey", "noOrganisationWithoutTrustAnchorPasskey"];
+/** Instructions and member rotation stay in the 2.0.0 and `chainDesign*` modules; the combined ones switch them off. */
+const SWITCHED_OFF = ["aPasskeyIsRotated", "aHolderRevokes", "anotherOrganisationIsRefused"];
+const NO_INSTRUCTIONS = ["instructionNeedsAuthority"];
+/** m-of-n observations that need m > 1: a quorum seat, and a change of m (the honest actions change it to 1). */
+const NEEDS_QUORUM = ["aSeatIsApprovedByQuorum", "aThresholdIsChanged", "aChangedThresholdApplies"];
 
-/** The m-of-n modules keep logs of two entries; a log of three is out of their bound. */
-const SHORT_LOG = ["theVerifierFollowsTheLog"];
-const log = (main: string, violated: string[], mOfN: string, witness: boolean): Plan => ({
-  unreached: mOfN === "1" ? undefined : SHORT_LOG,
-  spec: "keylog.qnt", main, extra: [LOG_RESIDUAL], violated,
-  features: { mOfN, witness, orgLogs: false, crset: "", verifier: "pinned" },
+const log = (main: string, violated: string[], mOfN: string, witness: boolean, unreached?: string[]): Plan => ({
+  spec: "keylog.qnt", main, extra: [LOG_RESIDUAL], violated, unreached,
+  features: { mOfN, witness, orgLogs: false, crset: "", verifier: "pinned", rules: "" },
 });
 const chain = (main: string, violated: string[], f: Omit<Features, "mOfN">, extra = CHAIN_RESIDUALS): Plan => ({
   spec: "chain.qnt", main, extra, violated, features: { mOfN: "", ...f }, unreached: SWITCHED_OFF,
+  notExercised: NO_INSTRUCTIONS,
 });
 const cadence = "cadence, pinned";
 const control = (plan: Plan): Plan => ({ ...plan, only: plan.violated });
-/** Instructions and member rotation stay in the 2.0.0 and `chainDesign*` modules; the combined ones switch them off. */
-const SWITCHED_OFF = ["aPasskeyIsRotated", "aHolderRevokes", "anotherOrganisationIsRefused"];
+const none = { witness: false, orgLogs: false, crset: "", rules: "" };
 
 /** Each module, the residual properties checked beside its invariants, and which properties must break. */
 const PLANS: Plan[] = [
-  { spec: "keylog.qnt", main: "logAt82c4c76", extra: [LOG_RESIDUAL], violated: [...LOG_GUARANTEES, LOG_RESIDUAL] },
   { spec: "keylog.qnt", main: "logV200", extra: [LOG_RESIDUAL], violated: [...LOG_GUARANTEES, LOG_RESIDUAL] },
   { spec: "keylog.qnt", main: "logV200Pinned", violated: ["operatorAloneSeatsNoAdmin", "operatorAloneCannotEmptyAdmins", "removedAdminApprovesNothingNew"] },
   { spec: "keylog.qnt", main: "logV200PinnedSignedRemovals", violated: ["operatorAloneSeatsNoAdmin", "removedAdminApprovesNothingNew"] },
@@ -78,25 +85,29 @@ const PLANS: Plan[] = [
   { spec: "chain.qnt", main: "chainDesignOrgLogs", extra: CHAIN_RESIDUALS, violated: [RETIRED, BACKDATED] },
 
   log("logCombinedMinimal", [LOG_RESIDUAL], "1", false),
-  log("logCombinedQuorum", [], "2 of 3", false),
-  control(log("logCombinedQuorumK1", [LOG_RESIDUAL], "1 of 3", false)),
-  control(log("logCombinedQuorumGenesisOnly", [LOG_RESIDUAL], "2 of 3, genesis, recovery and m only", false)),
+  log("logCombinedQuorum", [LOG_RESIDUAL], "2 of 2", false),
+  control(log("logCombinedQuorumK1", [LOG_RESIDUAL], "1 of 2", false, NEEDS_QUORUM)),
+  control(log("logCombinedQuorumK1NoAtCheck", ["removedAdminApprovesNothingNew"], "1 of 2, no check at `at`", false, NEEDS_QUORUM)),
+  control(log("logCombinedQuorumGenesisOnly", [LOG_RESIDUAL], "2 of 2, genesis, recovery and m only", false)),
   log("logCombinedWitness", [], "1", true),
-  log("logCombinedFull", [], "2 of 3, 2 colluders", true),
-  control(log("logCombinedFullNoWitness", [LOG_RESIDUAL], "2 of 3, 2 colluders", false)),
+  log("logCombinedWitnessNoPinning", [], "1, no pinning", true),
+  log("logCombinedFull", [], "2 of 2, 2 colluders", true),
+  control(log("logCombinedFullNoWitness", [LOG_RESIDUAL], "2 of 2, 2 colluders", false)),
 
-  chain("chainCombinedMinimal", CHAIN_RESIDUALS, { witness: false, orgLogs: false, crset: "", verifier: "pinned" }),
-  chain("chainCombinedFresh", [TA_ACTIVE, ...CHAIN_RESIDUALS], { witness: false, orgLogs: false, crset: "", verifier: "fresh" }),
-  chain("chainCombinedOrgLogs", [RETIRED, BACKDATED], { witness: false, orgLogs: true, crset: "", verifier: "pinned" }),
-  chain("chainCombinedCrset", CHAIN_RESIDUALS, { witness: false, orgLogs: false, crset: cadence, verifier: "pinned" }, CRSET),
-  control(chain("chainCombinedCrsetNoPinning", CRSET, { witness: false, orgLogs: false, crset: "cadence, not pinned", verifier: "pinned" }, CRSET)),
-  chain("chainCombinedCrsetFresh", [TA_ACTIVE, ...CRSET], { witness: false, orgLogs: false, crset: cadence, verifier: "fresh" }, CRSET),
-  chain("chainCombinedWitness", CHAIN_RESIDUALS, { witness: true, orgLogs: false, crset: "", verifier: "fresh" }),
-  chain("chainCombinedFull", [RETIRED, BACKDATED], { witness: true, orgLogs: true, crset: cadence, verifier: "fresh" }, CRSET),
-  control(chain("chainCombinedFullNoWitness", [TA_ACTIVE, ...CRSET], { witness: false, orgLogs: true, crset: cadence, verifier: "fresh" }, CRSET)),
-  chain("chainCombinedFullPublishOnRevoke", [], { witness: true, orgLogs: true, crset: "on revoke, pinned", verifier: "fresh" }, CRSET),
-  chain("chainCombinedWitnessCrsetOnRevoke", [], { witness: true, orgLogs: false, crset: "on revoke, pinned", verifier: "fresh" }, CRSET),
-  control(chain("chainCombinedCrsetOnRevokeNoWitness", [RETIRED, BACKDATED], { witness: false, orgLogs: false, crset: "on revoke, pinned", verifier: "pinned" }, CRSET)),
+  chain("chainCombinedMinimal", CHAIN_RESIDUALS, { ...none, verifier: "current" }),
+  chain("chainCombinedFresh", [TA_ACTIVE, ...CHAIN_RESIDUALS], { ...none, verifier: "fresh" }),
+  chain("chainCombinedOrgLogs", [RETIRED, BACKDATED], { ...none, orgLogs: true, verifier: "current" }),
+  chain("chainCombinedCrset", CHAIN_RESIDUALS, { ...none, crset: cadence, verifier: "current" }, CRSET),
+  control(chain("chainCombinedCrsetNoPinning", CRSET, { ...none, crset: "cadence, not pinned", verifier: "current" }, CRSET)),
+  chain("chainCombinedCrsetFresh", [TA_ACTIVE, ...CRSET], { ...none, crset: cadence, verifier: "fresh" }, CRSET),
+  chain("chainCombinedWitness", CHAIN_RESIDUALS, { ...none, witness: true, verifier: "fresh" }),
+  chain("chainCombinedFull", [RETIRED, BACKDATED], { ...none, witness: true, orgLogs: true, crset: cadence, verifier: "fresh" }, CRSET),
+  control(chain("chainCombinedFullNoWitness", [TA_ACTIVE, ...CRSET], { ...none, orgLogs: true, crset: cadence, verifier: "fresh" }, CRSET)),
+  chain("chainCombinedSuccessorRule", CHAIN_RESIDUALS, { ...none, witness: true, verifier: "fresh", rules: "a" }),
+  chain("chainCombinedRules", [], { ...none, witness: true, verifier: "fresh", rules: "a, b" }),
+  control(chain("chainCombinedRulesNoWitness", CHAIN_RESIDUALS, { ...none, verifier: "fresh", rules: "a, b" })),
+  chain("chainCombinedFullRules", [], { witness: true, orgLogs: true, crset: cadence, verifier: "fresh", rules: "a, b" }, CRSET),
+  control(chain("chainUnverifiedApprover", OPERATOR_ALONE, { ...none, verifier: "fresh", rules: "approver chain not verified" })),
 ];
 
 /** The observations a module declares: those of the shared module and its own. */
@@ -107,21 +118,29 @@ const observationsOf = (spec: string, main: string): string[] => {
   return [...`${shared}\n${own}`.matchAll(/^\s*observation (\w+)/gm)].map((m) => m[1]);
 };
 const invariantsOf = (plan: Plan) =>
-  plan.only ?? [...(plan.spec === "keylog.qnt" ? LOG_GUARANTEES : CHAIN_GUARANTEES), ...(plan.extra ?? [])];
+  plan.only ??
+  [...(plan.spec === "keylog.qnt" ? LOG_GUARANTEES : CHAIN_GUARANTEES), ...(plan.extra ?? [])]
+    .filter((name) => !(plan.notExercised ?? []).includes(name));
 
 const checked: Record<Model, Set<string>> = { keylog: new Set(), chain: new Set() };
 for (const plan of PLANS) {
   const model: Model = plan.spec === "keylog.qnt" ? "keylog" : "chain";
   for (const name of [...invariantsOf(plan), ...observationsOf(plan.spec, plan.main)]) checked[model].add(name);
 }
-const gaps = checkCatalogue(checked);
+/** The actions, definitions and values a model's text declares, which the catalogue names. */
+const namesOf = (spec: string) =>
+  new Set([...readFileSync(here(spec), "utf8").matchAll(/^\s*(?:pure )?(?:action|def|val) (\w+)/gm)].map((m) => m[1]));
+const gaps = checkCatalogue(checked, { keylog: namesOf("keylog.qnt"), chain: namesOf("chain.qnt") });
 if (gaps.length) {
   console.error(`The scenario catalogue and the plans disagree:\n${gaps.join("\n")}`);
   process.exit(1);
 }
 
 type Recorded = { states?: number; transitions?: number; seconds: number; verdicts: Record<string, boolean>; table: string };
-const results: Record<string, Recorded> = JSON.parse(readFileSync(RESULTS, "utf8"));
+const recorded: Record<string, Recorded> = JSON.parse(readFileSync(RESULTS, "utf8"));
+const results: Record<string, Recorded> = Object.fromEntries(
+  PLANS.filter((p) => recorded[p.main]).map((p) => [p.main, recorded[p.main]]),
+);
 
 const only = process.argv.slice(2);
 let failed = false;
@@ -157,21 +176,37 @@ function matrix(model: Model, columns: string[]): string {
       r ? (r.verdicts[name] === undefined ? "–" : r.verdicts[name] ? "holds" : "**violated**") : "not run";
     const feats = model === "keylog"
       ? [f.mOfN, f.witness ? "yes" : "no"]
-      : [f.witness ? "yes" : "no", f.orgLogs ? "yes" : "no", f.crset || "no", f.verifier];
+      : [f.witness ? "yes" : "no", f.orgLogs ? "yes" : "no", f.crset || "no", f.rules || "no", f.verifier];
     return `| \`${p.main}\` | ${feats.join(" | ")} | ${columns.map(cell).join(" | ")} |`;
   });
-  const head = model === "keylog" ? ["m-of-n", "Witness"] : ["Witness", "Org logs", "CRSet", "Verifier"];
+  const head = model === "keylog" ? ["m-of-n", "Witness"] : ["Witness", "Org logs", "CRSet", "Rules", "Verifier"];
   return [
     `| Module | ${head.join(" | ")} | ${columns.map((c) => `\`${c}\``).join(" | ")} |`,
     `| --- | ${head.map(() => "---").join(" | ")} | ${columns.map(() => "---").join(" | ")} |`,
     ...rows,
   ].join("\n");
 }
+/** Every checked property, the modules where it breaks, and those where it holds. */
+function evidence(): string {
+  const rows: string[] = [];
+  for (const model of ["keylog", "chain"] as Model[]) {
+    const plans = PLANS.filter((p) => (p.spec === "keylog.qnt") === (model === "keylog") && results[p.main]);
+    const names = [...new Set(plans.flatMap((p) => invariantsOf(p)))];
+    for (const name of names) {
+      const where = (holds: boolean) =>
+        plans.filter((p) => results[p.main].verdicts[name] === holds).map((p) => `\`${p.main}\``).join(", ") || "none";
+      rows.push(`| \`${name}\` | ${model} | ${where(false)} | ${where(true)} |`);
+    }
+  }
+  return ["| Property | Model | Breaks in | Holds in |", "| --- | --- | --- | --- |", ...rows].join("\n");
+}
+
 async function writeDocs(): Promise<void> {
   const blocks: Record<string, string> = {};
   for (const p of PLANS) if (results[p.main]) blocks[p.main] = results[p.main].table;
   blocks.logMatrix = matrix("keylog", [...LOG_GUARANTEES, LOG_RESIDUAL]);
-  blocks.chainMatrix = matrix("chain", [TA_ACTIVE, PUBLISHED, ...CHAIN_RESIDUALS]);
+  blocks.chainMatrix = matrix("chain", [...OPERATOR_ALONE, TA_ACTIVE, PUBLISHED, ...CHAIN_RESIDUALS]);
+  blocks.evidence = evidence();
   blocks.numbers = [
     "| Module | States | Transitions | Seconds |",
     "| --- | --- | --- | --- |",
@@ -184,5 +219,13 @@ async function writeDocs(): Promise<void> {
 }
 
 await writeDocs();
+
+const unshown = checkShown(PLANS.filter((p) => results[p.main]).map((p) => ({
+  model: (p.spec === "keylog.qnt" ? "keylog" : "chain") as Model, verdicts: results[p.main].verdicts,
+})));
+if (unshown.length) {
+  failed = true;
+  console.error(`Scenarios without a property shown to break or be reached in any module:\n${unshown.join("\n")}`);
+}
 
 process.exit(failed ? 1 : 0);

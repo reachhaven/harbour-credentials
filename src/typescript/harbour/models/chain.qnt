@@ -5,7 +5,7 @@
 /// verifier.
 ///
 /// With `LogView = "Honest"` the trust anchor key log is taken as the honest timeline of its admin keys; with
-/// `"Served"` the verifier sees what `keylog.qnt` shows a verifier of its kind can see (a pinned verifier every
+/// `"Served"` the verifier sees what `keylog.qnt` shows a verifier of its kind can see (a current verifier every
 /// removal, a fresh one none unless a witness cosigns the heads). A per-organisation key log (`OrgLogs`) is taken
 /// the same way. Passkeys are names; a passkey assertion exists only when its holder made it, and `signedAt`
 /// records when. The CRSet (`Crset`) is the operator-signed revocation set of the tenant, published as snapshots.
@@ -39,16 +39,14 @@ module chain {
   const MaxOperatorMoves: int
   /// What the verifier knows of the key logs: `Honest` (the honest timeline) or `Served` (see the module comment).
   const LogView: str
-  /// The verifier's kind: `Pinned` fetched and pinned the honest heads after every honest change, `Fresh` pinned none.
+  /// The verifier's kind: `Current` holds the honest heads of every log as of now, `Fresh` holds none.
   const Verifier: str
   /// Whether the verifier checks that the approver credential's CRSet entry was not revoked at the anchor time: in
-  /// a snapshot published at or before it (revocations are permanent, so any such snapshot counts).
+  /// no snapshot published at or before it.
   const Crset: bool
   /// Whether the verifier pins the CRSet head it accepted and walks `prev` links and versions, failing closed on a
   /// fork. Without it the operator serves any history it signs.
   const CrsetPinning: bool
-  /// Whether the issuer publishes a snapshot with every revocation; otherwise on a cadence, a later step.
-  const PublishOnRevoke: bool
   /// Whether a witness timestamps every credential and cosigns the key log and CRSet heads: the verifier checks an
   /// approval at the witnessed time (when it was really signed) as well as at `iat`, and sees the heads a witness
   /// cosigned, whatever it pinned.
@@ -60,6 +58,14 @@ module chain {
   const Instructions: bool
   /// Whether member C replaces their passkey by endorsement.
   const MemberRotation: bool
+  /// Whether the verifier verifies an embedded approver credential's own chain (§4.3 step 5.2) before it trusts it.
+  const VerifyApproverChain: bool
+  /// Rule (a): a witnessed successor retires its predecessor. The verifier rejects an approval or endorsement
+  /// through approver credential AC that the witness logged after an endorsed successor of AC.
+  const SuccessorRetires: bool
+  /// Rule (b): a witnessed removal retires the removed admin's credential. The verifier rejects an approval or
+  /// endorsement through approver credential AC that the witness logged after a removal instruction for AC.
+  const WitnessedRemovals: bool
 
   val TA = "TA"
   val Never = 99
@@ -84,6 +90,8 @@ module chain {
   var operatorMoves: int
   /// The CRSet snapshots the issuer published, each with the entries revoked so far and its publish time.
   var snapshots: List[{ revoked: Set[int], at: int }]
+  /// The removal instructions for approver credentials, each with its position in the witnessed credential log.
+  var removals: List[{ ac: int, pos: int }]
 
   def active(k: str, t: int): bool = seatedAt.get(k) <= t and t < retiredAt.get(k)
   val keyOrg = Map("A0" -> TA, "B0" -> "O1", "B1" -> "O1", "B2" -> "O1", "D0" -> "O2", "C0" -> "O1", "C1" -> "O1",
@@ -95,36 +103,45 @@ module chain {
   /// When the verifier sees passkey `k` leave its key log: at its removal if it can see the honest log, never if
   /// the operator can withhold the removal from it.
   def logRetired(k: str): int =
-    if (LogView == "Honest" or Witness or Verifier == "Pinned") retiredAt.get(k) else Never
+    if (LogView == "Honest" or Witness or Verifier == "Current") retiredAt.get(k) else Never
   def logActive(k: str, t: int): bool = seatedAt.get(k) <= t and t < logRetired(k)
 
   /// Whether the verifier sees the honest CRSet snapshots: through the witness, or through its own pin.
-  val knowsCrset = Crset and (Witness or (Verifier == "Pinned" and CrsetPinning))
+  val knowsCrset = Crset and (Witness or (Verifier == "Current" and CrsetPinning))
   /// The verifier's answer to "was `entry` revoked at `t`".
   def revokedFor(entry: int, t: int): bool =
     knowsCrset and snapshots.indices().exists(s => snapshots[s].at <= t and snapshots[s].revoked.contains(entry))
   /// The times the verifier checks an approval at: `iat`, and with a witness the witnessed signing time.
   def anchors(c: Cred): Set[int] = if (Witness) Set(c.iat, c.signedAt) else Set(c.iat)
+  /// The first position in the witnessed credential log from which approver credential `j` is retired under rules
+  /// (a) and (b); `Never` without a witness, which leaves the log to the operator.
+  def retiredFrom(j: int): int = {
+    val bySuccessor = if (Witness and SuccessorRetires)
+      creds.indices().filter(s => match creds[s].ev { | Endorse(e) => e.ac == j | _ => false }).map(s => s + 1) else Set()
+    val byRemoval = if (Witness and WitnessedRemovals)
+      removals.indices().filter(r => removals[r].ac == j).map(r => removals[r].pos) else Set()
+    bySuccessor.union(byRemoval).fold(Never, (m, x) => if (x < m) x else m)
+  }
 
   // --- the verifier ----------------------------------------------------------------------------------------------
 
   /// The approver evidence `ev` names at anchor time `t`, given the credentials verified so far.
-  def approverOf(ev: Ev, t: int, v: Set[int]): Approver = match ev {
+  def approverOf(ev: Ev, t: int, v: Set[int], pos: int): Approver = match ev {
     | ViaLog(k) => if (keyOrg.get(k) == TA and logActive(k, t)) { sub: keyOwner.get(k), org: TA, role: "admin", viaLog: true, ok: true } else NoAuthority
     | ViaOrgLog(k) =>
       if (OrgLogs and keyOrg.get(k) != TA and logActive(k, t) and orgAdminKeys.contains(k))
         { sub: keyOwner.get(k), org: keyOrg.get(k), role: "admin", viaLog: true, ok: true }
       else NoAuthority
-    | ViaAC(a) => acApprover(a.ac, a.key, t, v)
-    | Endorse(a) => acApprover(a.ac, a.key, t, v)
+    | ViaAC(a) => acApprover(a.ac, a.key, t, v, pos)
+    | Endorse(a) => acApprover(a.ac, a.key, t, v, pos)
     | NoEv => NoAuthority
   }
 
-  /// Step 5.2: a verified member credential whose window holds `t`, which lists `k`, and whose CRSet entry the
-  /// verifier does not know as revoked at `t`.
-  def acApprover(j: int, k: str, t: int, v: Set[int]): Approver =
-    if (v.contains(j) and creds[j].kind == MemberCred and creds[j].iat <= t and t <= creds[j].exp and
-        (creds[j].key == k or (k != "" and creds[j].key2 == k)) and not(revokedFor(creds[j].entry, t)))
+  /// Step 5.2: a member credential, verified itself, whose window holds `t`, which lists `k`, whose CRSet entry the
+  /// verifier does not know as revoked at `t`, and which rules (a) and (b) do not retire before position `pos`.
+  def acApprover(j: int, k: str, t: int, v: Set[int], pos: int): Approver =
+    if ((v.contains(j) or not(VerifyApproverChain)) and j >= 0 and creds[j].kind == MemberCred and creds[j].iat <= t and t <= creds[j].exp and
+        (creds[j].key == k or (k != "" and creds[j].key2 == k)) and not(revokedFor(creds[j].entry, t)) and pos < retiredFrom(j))
       { sub: creds[j].sub, org: creds[j].org, role: creds[j].role, viaLog: false, ok: true }
     else NoAuthority
 
@@ -133,16 +150,16 @@ module chain {
 
   /// Step 7 for credential `c` approved by `a` with evidence `ev`.
   def authorised(c: Cred, a: Approver, ev: Ev, v: Set[int]): bool = a.ok and match ev {
-    | Endorse(e) => {
-      val ac = creds[e.ac]
-      c.kind == MemberCred and a.sub == c.sub and a.org == c.org and a.role == c.role and
-        ac.iss == c.iss and ac.exp == c.exp and ac.kind == c.kind
-    }
+    | Endorse(e) => c.kind == MemberCred and sameButKeysAndStatus(creds[e.ac], c)
     | ViaAC(_) =>
-      // With organisation key logs, an approver credential gives no organisation admin authority.
       (not(OrgLogs) or a.org == TA) and memberRule(c, a)
     | _ => memberRule(c, a)
   }
+
+  /// §4.3 step 7: an endorsed credential equals its approver credential in every field but the passkeys, `iat`,
+  /// `jti`, the evidence and the CRSet entry.
+  pure def sameButKeysAndStatus(ac: Cred, c: Cred): bool =
+    ac.kind == c.kind and ac.iss == c.iss and ac.sub == c.sub and ac.org == c.org and ac.role == c.role and ac.exp == c.exp
 
   def memberRule(c: Cred, a: Approver): bool =
     if (c.kind == OrgCred) c.iss == TA and taAdmin(a)
@@ -151,14 +168,14 @@ module chain {
 
   def localOk(i: int, v: Set[int]): bool = {
     val c = creds[i]
-    anchors(c).forall(t => authorised(c, approverOf(c.ev, t, v), c.ev, v))
+    anchors(c).forall(t => authorised(c, approverOf(c.ev, t, v, i), c.ev, v))
   }
 
   /// The credentials whose chain verifies (steps 1 to 8), as a fixpoint over the chain depth.
   val verified: Set[int] = 1.to(MaxCreds).fold(Set(), (v, _) => creds.indices().filter(i => localOk(i, v)))
 
   /// §4.3 for an instruction under `InstructionRules`.
-  def instrApprover(n: Instr): Approver = approverOf(n.ev, n.issuedAt, verified)
+  def instrApprover(n: Instr): Approver = approverOf(n.ev, n.issuedAt, verified, creds.length())
   def instrAccepted(n: Instr): bool = {
     val a = instrApprover(n)
     val t = creds[n.target]
@@ -203,6 +220,7 @@ module chain {
     revokedEntries' = Set(),
     operatorMoves' = 0,
     snapshots' = [],
+    removals' = [],
   }
 
   def idx(sub: str, key: str): int = creds.indices().fold(-1, (r, i) =>
@@ -217,30 +235,23 @@ module chain {
 
   pure def byOperator(cs: List[Cred]): bool = cs.indices().exists(i => not(cs[i].byIssuer))
 
-  /// Adds credentials and applies a change of passkeys and revocations. With `PublishOnRevoke` the issuer publishes
-  /// the snapshot as part of the same step and the clock moves on: nothing happens between the revocation and its
-  /// publication.
+  /// Adds credentials, in the order the witness logs them, and applies a change of passkeys and revocations.
   action addCreds(cs: List[Cred], seat: str -> int, retire: str -> int, revoke: Set[int]): bool = all {
     creds.length() + cs.length() <= MaxCreds,
     not(byOperator(cs)) or operatorMoves < MaxOperatorMoves,
     creds' = creds.concat(cs), seatedAt' = seat, retiredAt' = retire, nextEntry' = nextEntry + cs.length(),
-    revokedEntries' = revokedEntries.union(revoke), instrs' = instrs,
-    operatorMoves' = operatorMoves + (if (byOperator(cs)) 1 else 0),
-    val publishes = Crset and PublishOnRevoke and revoke != Set()
-    all {
-      not(publishes) or now < MaxTime,
-      now' = if (publishes) now + 1 else now,
-      snapshots' = if (publishes) snapshots.append({ revoked: revokedEntries.union(revoke), at: now + 1 }) else snapshots,
-    },
+    revokedEntries' = revokedEntries.union(revoke), instrs' = instrs, now' = now, snapshots' = snapshots,
+    removals' = removals, operatorMoves' = operatorMoves + (if (byOperator(cs)) 1 else 0),
   }
 
-  /// The issuer publishes a CRSet snapshot with the revocations not yet published (the cadence of the consumer).
+  /// The operator, which runs the issuer, publishes a CRSet snapshot with the revocations not yet published, when
+  /// it chooses; it may delay a publish or skip it.
   action publish = all {
-    Crset, not(PublishOnRevoke),
+    Crset,
     revokedEntries != (if (snapshots.length() == 0) Set() else snapshots[snapshots.length() - 1].revoked),
     snapshots' = snapshots.append({ revoked: revokedEntries, at: now }),
     now' = now, creds' = creds, instrs' = instrs, seatedAt' = seatedAt, retiredAt' = retiredAt, nextEntry' = nextEntry,
-    revokedEntries' = revokedEntries, operatorMoves' = operatorMoves,
+    revokedEntries' = revokedEntries, operatorMoves' = operatorMoves, removals' = removals,
   }
 
   /// A trust anchor admin approves the organisation credential of O1 and the member credential of its first
@@ -298,8 +309,11 @@ module chain {
   /// O1's admin is removed: their credential's entry is revoked (and, with `OrgLogs`, the removal logged).
   action removeOrgAdmin = all {
     onboarded, retiredAt.get(bCur) == Never,
-    addCreds([], seatedAt, if (RecoveryPasskeys) retiredAt.set(bCur, now).set("B2", now) else retiredAt.set(bCur, now),
-             Set(creds[idx("B", bCur)].entry)),
+    creds' = creds, nextEntry' = nextEntry, instrs' = instrs, now' = now, snapshots' = snapshots,
+    operatorMoves' = operatorMoves, seatedAt' = seatedAt,
+    retiredAt' = if (RecoveryPasskeys) retiredAt.set(bCur, now).set("B2", now) else retiredAt.set(bCur, now),
+    revokedEntries' = revokedEntries.union(Set(creds[idx("B", bCur)].entry)),
+    removals' = removals.append({ ac: idx("B", bCur), pos: creds.length() }),
   }
 
   /// Someone holding an active passkey signs an instruction to revoke the credential `target` shows.
@@ -307,7 +321,7 @@ module chain {
     Instructions, instrs.length() < 1,
     instrs' = instrs.append(n),
     now' = now, creds' = creds, seatedAt' = seatedAt, retiredAt' = retiredAt, nextEntry' = nextEntry,
-    revokedEntries' = revokedEntries, operatorMoves' = operatorMoves, snapshots' = snapshots,
+    revokedEntries' = revokedEntries, operatorMoves' = operatorMoves, snapshots' = snapshots, removals' = removals,
   }
 
   def evOf(k: str): Set[Ev] =
@@ -328,7 +342,7 @@ module chain {
   action tick = all {
     now < MaxTime, now' = now + 1,
     creds' = creds, instrs' = instrs, seatedAt' = seatedAt, retiredAt' = retiredAt, nextEntry' = nextEntry,
-    revokedEntries' = revokedEntries, operatorMoves' = operatorMoves, snapshots' = snapshots,
+    revokedEntries' = revokedEntries, operatorMoves' = operatorMoves, snapshots' = snapshots, removals' = removals,
   }
 
   /// The operator signs a credential without any valid passkey assertion.
@@ -344,6 +358,17 @@ module chain {
     val fake = { ...member("O1", "X", "admin", "X0", e, e, now, Validity, NoEv), forged: true, byIssuer: false }
     addCreds([fake, { ...member("O1", "X", "member", "X0", e + 1, e + 1, now, Validity,
                                 ViaAC({ ac: creds.length(), key: "X0" })), byIssuer: false }], seatedAt, retiredAt, Set())
+  }
+
+  /// The operator forges a trust anchor admin credential for its own passkey and an organisation credential approved
+  /// by it.
+  action operatorForgesTaApprover = all {
+    TaViaCredential,
+    val e = nextEntry
+    val fake = { ...member(TA, "X", "admin", "X0", e, e, now, Validity, NoEv), forged: true, byIssuer: false }
+    addCreds([fake, { kind: OrgCred, iss: TA, sub: "OX", org: "OX", role: "", key: "", key2: "", entry: e + 1, jti: e + 1,
+                      iat: now, exp: now + Validity, ev: ViaAC({ ac: creds.length(), key: "X0" }), signedAt: now,
+                      forged: false, byIssuer: false }], seatedAt, retiredAt, Set()),
   }
 
   /// The credentials a passkey whose holder no longer speaks for its role can still be made to approve, with an
@@ -374,7 +399,7 @@ module chain {
     all { Instructions, nondet n = oneOf(instructionChoices.union(Set({ ev: NoEv, target: -1, jti: 0, entry: 0, issuedAt: 0 })))
       all { n.target >= 0, instruct(n) } },
     { nondet c = oneOf(forgedHolders.union(Set(creds[ACA]))) all { c != creds[ACA], operatorForges(c) } },
-    operatorForgesApprover,
+    operatorForgesApprover, operatorForgesTaApprover,
     { nondet t = oneOf(0.to(MaxTime))
       nondet c = oneOf(colludedChoices(t).union(Set(creds[ACA])))
       all { t <= now, c != creds[ACA], addCreds([c], seatedAt, retiredAt, Set()) } },
@@ -479,42 +504,47 @@ module chain {
 /// #18's head (82c4c76): trust anchor authority through an approver credential, no instruction rules.
 module chainAt82c4c76 {
   import chain(TaViaCredential = true, InstructionRules = "None", OrgLogs = false, MaxTime = 2, Validity = 2, MaxCreds = 8, MaxOperatorMoves = 1,
-                LogView = "Honest", Verifier = "Pinned", Crset = false, CrsetPinning = false, PublishOnRevoke = false,
+                LogView = "Honest", Verifier = "Current", Crset = false, CrsetPinning = false, 
                 Witness = false, RecoveryPasskeys = false,
-                Instructions = true, MemberRotation = true).*
+                Instructions = true, MemberRotation = true, VerifyApproverChain = true,
+                SuccessorRetires = false, WitnessedRemovals = false).*
 }
 
 /// 2.0.0: instruction authority and a verified target; trust anchor authority still through an approver
 /// credential.
 module chainV200 {
   import chain(TaViaCredential = true, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2, MaxCreds = 8, MaxOperatorMoves = 1,
-                LogView = "Honest", Verifier = "Pinned", Crset = false, CrsetPinning = false, PublishOnRevoke = false,
+                LogView = "Honest", Verifier = "Current", Crset = false, CrsetPinning = false, 
                 Witness = false, RecoveryPasskeys = false,
-                Instructions = true, MemberRotation = true).*
+                Instructions = true, MemberRotation = true, VerifyApproverChain = true,
+                SuccessorRetires = false, WitnessedRemovals = false).*
 }
 
 /// 2.0.0 without verifying the instruction's target.
 module chainV200NoTargetCheck {
   import chain(TaViaCredential = true, InstructionRules = "AuthorityOnly", OrgLogs = false, MaxTime = 2, Validity = 2, MaxCreds = 8, MaxOperatorMoves = 1,
-                LogView = "Honest", Verifier = "Pinned", Crset = false, CrsetPinning = false, PublishOnRevoke = false,
+                LogView = "Honest", Verifier = "Current", Crset = false, CrsetPinning = false, 
                 Witness = false, RecoveryPasskeys = false,
-                Instructions = true, MemberRotation = true).*
+                Instructions = true, MemberRotation = true, VerifyApproverChain = true,
+                SuccessorRetires = false, WitnessedRemovals = false).*
 }
 
 /// Both fixes (recovery keys or not): trust anchor authority only through the key log.
 module chainDesign {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2, MaxCreds = 8, MaxOperatorMoves = 1,
-                LogView = "Honest", Verifier = "Pinned", Crset = false, CrsetPinning = false, PublishOnRevoke = false,
+                LogView = "Honest", Verifier = "Current", Crset = false, CrsetPinning = false, 
                 Witness = false, RecoveryPasskeys = false,
-                Instructions = true, MemberRotation = true).*
+                Instructions = true, MemberRotation = true, VerifyApproverChain = true,
+                SuccessorRetires = false, WitnessedRemovals = false).*
 }
 
 /// The fix plus a key log per organisation: organisation admins approve only through it.
 module chainDesignOrgLogs {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = true, MaxTime = 2, Validity = 2, MaxCreds = 8, MaxOperatorMoves = 1,
-                LogView = "Honest", Verifier = "Pinned", Crset = false, CrsetPinning = false, PublishOnRevoke = false,
+                LogView = "Honest", Verifier = "Current", Crset = false, CrsetPinning = false, 
                 Witness = false, RecoveryPasskeys = false,
-                Instructions = true, MemberRotation = true).*
+                Instructions = true, MemberRotation = true, VerifyApproverChain = true,
+                SuccessorRetires = false, WitnessedRemovals = false).*
 }
 
 // --- the combined design ------------------------------------------------------------------------------------------
@@ -522,9 +552,10 @@ module chainDesignOrgLogs {
 /// Combined design, minimal: `chainDesign` with recovery passkeys, seen by a pinned verifier.
 module chainCombinedMinimal {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
-               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Pinned", Crset = false,
-               CrsetPinning = false, PublishOnRevoke = false, Witness = false, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Current", Crset = false,
+               CrsetPinning = false, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -536,8 +567,9 @@ module chainCombinedMinimal {
 module chainCombinedFresh {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
                MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = false,
-               CrsetPinning = false, PublishOnRevoke = false, Witness = false, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               CrsetPinning = false, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -548,9 +580,10 @@ module chainCombinedFresh {
 /// Combined design + per-organisation key logs.
 module chainCombinedOrgLogs {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = true, MaxTime = 2, Validity = 2,
-               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Pinned", Crset = false,
-               CrsetPinning = false, PublishOnRevoke = false, Witness = false, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Current", Crset = false,
+               CrsetPinning = false, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -561,9 +594,10 @@ module chainCombinedOrgLogs {
 /// Combined design + CRSet checks of approver credentials, published on a cadence, pinned verifier.
 module chainCombinedCrset {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
-               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Pinned", Crset = true,
-               CrsetPinning = true, PublishOnRevoke = false, Witness = false, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Current", Crset = true,
+               CrsetPinning = true, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -574,9 +608,10 @@ module chainCombinedCrset {
 /// Negative control: `chainCombinedCrset` without CRSet pinning.
 module chainCombinedCrsetNoPinning {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
-               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Pinned", Crset = true,
-               CrsetPinning = false, PublishOnRevoke = false, Witness = false, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Current", Crset = true,
+               CrsetPinning = false, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -588,8 +623,9 @@ module chainCombinedCrsetNoPinning {
 module chainCombinedCrsetFresh {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
                MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = true,
-               CrsetPinning = true, PublishOnRevoke = false, Witness = false, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               CrsetPinning = true, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -601,8 +637,9 @@ module chainCombinedCrsetFresh {
 module chainCombinedWitness {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
                MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = false,
-               CrsetPinning = false, PublishOnRevoke = false, Witness = true, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               CrsetPinning = false, Witness = true, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -614,8 +651,9 @@ module chainCombinedWitness {
 module chainCombinedFull {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = true, MaxTime = 2, Validity = 2,
                MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = true,
-               CrsetPinning = true, PublishOnRevoke = false, Witness = true, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               CrsetPinning = true, Witness = true, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -627,8 +665,9 @@ module chainCombinedFull {
 module chainCombinedFullNoWitness {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = true, MaxTime = 2, Validity = 2,
                MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = true,
-               CrsetPinning = true, PublishOnRevoke = false, Witness = false, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               CrsetPinning = true, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -636,12 +675,55 @@ module chainCombinedFullNoWitness {
   observation anOrgAdminIsRemoved = orgAdminRemoved
 }
 
-/// `chainCombinedFull` with a CRSet snapshot published with every revocation.
-module chainCombinedFullPublishOnRevoke {
+/// Witness and rule (a): a witnessed successor retires its predecessor.
+module chainCombinedSuccessorRule {
+  import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
+               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = false,
+               CrsetPinning = false, Witness = true, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = true, WitnessedRemovals = false).*
+
+  /// O1's admin replaces a lost passkey through their recovery passkey.
+  observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
+  /// O1's admin is removed while the member they approved still verifies.
+  observation anOrgAdminIsRemoved = orgAdminRemoved
+}
+
+/// Witness and rules (a) and (b): witnessed successors and witnessed removals retire approver credentials.
+module chainCombinedRules {
+  import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
+               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = false,
+               CrsetPinning = false, Witness = true, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = true, WitnessedRemovals = true).*
+
+  /// O1's admin replaces a lost passkey through their recovery passkey.
+  observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
+  /// O1's admin is removed while the member they approved still verifies.
+  observation anOrgAdminIsRemoved = orgAdminRemoved
+}
+
+/// Negative control: rules (a) and (b) without the witness; the operator keeps the credential log.
+module chainCombinedRulesNoWitness {
+  import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
+               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = false,
+               CrsetPinning = false, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = true, WitnessedRemovals = true).*
+
+  /// O1's admin replaces a lost passkey through their recovery passkey.
+  observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
+  /// O1's admin is removed while the member they approved still verifies.
+  observation anOrgAdminIsRemoved = orgAdminRemoved
+}
+
+/// Combined design, full, with the rules: organisation logs, a CRSet on a cadence, the witness, rules (a) and (b).
+module chainCombinedFullRules {
   import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = true, MaxTime = 2, Validity = 2,
                MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = true,
-               CrsetPinning = true, PublishOnRevoke = true, Witness = true, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+               CrsetPinning = true, Witness = true, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = true,
+               SuccessorRetires = true, WitnessedRemovals = true).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
@@ -649,25 +731,13 @@ module chainCombinedFullPublishOnRevoke {
   observation anOrgAdminIsRemoved = orgAdminRemoved
 }
 
-/// Witness and a CRSet snapshot published with every revocation, without organisation logs.
-module chainCombinedWitnessCrsetOnRevoke {
-  import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
-               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = true,
-               CrsetPinning = true, PublishOnRevoke = true, Witness = true, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
-
-  /// O1's admin replaces a lost passkey through their recovery passkey.
-  observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey
-  /// O1's admin is removed while the member they approved still verifies.
-  observation anOrgAdminIsRemoved = orgAdminRemoved
-}
-
-/// Negative control: a CRSet snapshot published with every revocation and a pinned verifier, without the witness.
-module chainCombinedCrsetOnRevokeNoWitness {
-  import chain(TaViaCredential = false, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
-               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Pinned", Crset = true,
-               CrsetPinning = true, PublishOnRevoke = true, Witness = false, RecoveryPasskeys = true,
-               Instructions = false, MemberRotation = false).*
+/// Negative control: the verifier trusts an embedded approver credential without verifying its chain.
+module chainUnverifiedApprover {
+  import chain(TaViaCredential = true, InstructionRules = "Full", OrgLogs = false, MaxTime = 2, Validity = 2,
+               MaxCreds = 8, MaxOperatorMoves = 1, LogView = "Served", Verifier = "Fresh", Crset = false,
+               CrsetPinning = false, Witness = false, RecoveryPasskeys = true,
+               Instructions = false, MemberRotation = false, VerifyApproverChain = false,
+               SuccessorRetires = false, WitnessedRemovals = false).*
 
   /// O1's admin replaces a lost passkey through their recovery passkey.
   observation anAdminRotatesByRecoveryPasskey = adminRotatedByRecoveryPasskey

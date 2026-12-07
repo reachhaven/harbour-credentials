@@ -2,12 +2,14 @@
  * The scenario catalogue of the passkey evidence models: every honest flow,
  * failure and attack the models cover, each with a stable ID, the model
  * actions it uses, and the properties that check it. `check.mts` fails when a
- * scenario has no checked property or a checked property has no scenario, and
- * writes the catalogue into the docs.
+ * scenario has no checked property, names an action the model lacks, or has no
+ * property shown to break or be reached in some module, and when a checked
+ * property has no scenario; it writes the catalogue into the docs.
  */
 
 export type Model = "keylog" | "chain";
-export type Role = "guarantee" | "observation" | "residual";
+/** `definitional`: the property restates a verifier rule, so no module can break it while that rule stands. */
+export type Role = "guarantee" | "observation" | "residual" | "definitional";
 export type Cover = { model: Model; name: string; role: Role };
 export type Scenario = {
   id: string;
@@ -20,18 +22,19 @@ export type Scenario = {
 const g = (model: Model, name: string): Cover => ({ model, name, role: "guarantee" });
 const o = (model: Model, name: string): Cover => ({ model, name, role: "observation" });
 const r = (model: Model, name: string): Cover => ({ model, name, role: "residual" });
+const d = (model: Model, name: string): Cover => ({ model, name, role: "definitional" });
 
 export const SCENARIOS: Scenario[] = [
   { id: "S01", kind: "honest", title: "Trust anchor genesis, approved by m of n founding admins",
     actions: ["keylog genesis", "keylog verify"], covers: [o("keylog", "theVerifierFollowsTheLog")] },
   { id: "S02", kind: "honest", title: "A trust anchor admin is seated (one admin, or m of n)",
-    actions: ["keylog seat", "keylog quorumChange(Seat)"], covers: [o("keylog", "aSecondAdminIsSeated")] },
+    actions: ["keylog seat", "keylog quorumChange"], covers: [o("keylog", "aSecondAdminIsSeated"), o("keylog", "aSeatIsApprovedByQuorum")] },
   { id: "S03", kind: "honest", title: "A trust anchor admin rotates their passkey",
     actions: ["keylog rotate"], covers: [o("keylog", "aPasskeyIsRotated")] },
-  { id: "S04", kind: "honest", title: "A trust anchor admin is removed",
-    actions: ["keylog demote", "keylog revoke", "keylog quorumChange(Demote or Revoke)"], covers: [o("keylog", "anAdminIsRemoved")] },
-  { id: "S05", kind: "honest", title: "m of n admins change m",
-    actions: ["keylog changeThreshold"], covers: [o("keylog", "aThresholdIsChanged")] },
+  { id: "S04", kind: "honest", title: "A trust anchor admin is removed (demotion, or revocation of their credential by jti)",
+    actions: ["keylog demote", "keylog revoke", "keylog quorumChange"], covers: [o("keylog", "anAdminIsRemoved")] },
+  { id: "S05", kind: "honest", title: "m of n admins change m, and later entries need the new m",
+    actions: ["keylog changeThreshold"], covers: [o("keylog", "aThresholdIsChanged"), o("keylog", "aChangedThresholdApplies")] },
   { id: "S06", kind: "honest", title: "Recovery after every admin key is gone, by m of n recovery shareholders",
     actions: ["keylog tick", "keylog recover"],
     covers: [o("keylog", "recoveryAfterAllAdminsLost"), o("keylog", "recoveryByShareholders")] },
@@ -50,15 +53,15 @@ export const SCENARIOS: Scenario[] = [
     covers: [o("chain", "aHolderRevokes"), o("chain", "anotherOrganisationIsRefused"), g("chain", "instructionNeedsAuthority")] },
   { id: "S13", kind: "failure", title: "Every trust anchor admin credential lapses (person loss, expiry)",
     actions: ["keylog tick"], covers: [g("keylog", "noRecoveryAfterAllAdminsLost"), o("keylog", "recoveryByShareholders")] },
-  { id: "S14", kind: "failure", title: "A revocation is not yet published (CRSet cadence)",
-    actions: ["chain rotate", "chain rotateByRecovery", "chain removeOrgAdmin", "chain publish"],
+  { id: "S14", kind: "attack", title: "The operator delays or skips the CRSet publish after a rotation or removal and uses the retired passkey meanwhile",
+    actions: ["chain publish", "chain rotateByRecovery", "chain removeOrgAdmin", "chain colludedChoices"],
     covers: [r("chain", "retiredPasskeyEndorsesNothing"), r("chain", "approvalsSignedWhileActive")] },
   { id: "S15", kind: "attack", title: "The operator alone seats a trust anchor admin",
     actions: ["keylog operatorSelfSeats", "keylog operatorForks"], covers: [g("keylog", "operatorAloneSeatsNoAdmin")] },
   { id: "S16", kind: "attack", title: "The operator alone removes admin passkeys to reopen the bootstrap",
     actions: ["keylog operatorRemovesPasskey"], covers: [g("keylog", "operatorAloneCannotEmptyAdmins")] },
   { id: "S17", kind: "attack", title: "The operator alone forges a member or organisation credential",
-    actions: ["chain operatorForges", "chain operatorForgesApprover"],
+    actions: ["chain operatorForges", "chain operatorForgesApprover", "chain operatorForgesTaApprover"],
     covers: [g("chain", "noMemberWithoutOrgAdminPasskey"), g("chain", "noOrganisationWithoutTrustAnchorPasskey")] },
   { id: "S18", kind: "attack", title: "The operator and one former trust anchor admin back-date a seat",
     actions: ["keylog formerAdminColludes", "keylog operatorDrops"],
@@ -69,32 +72,38 @@ export const SCENARIOS: Scenario[] = [
     actions: ["keylog operatorForks", "keylog operatorDrops", "keylog operatorServesFork"],
     covers: [g("keylog", "pinnedVerifierRejectsFork"), o("keylog", "aForkIsDetected")] },
   { id: "S21", kind: "attack", title: "The operator serves a CRSet history without a published revocation (split view)",
-    actions: ["chain publish", "chain colluded credential"], covers: [g("chain", "publishedRevocationIsHonoured")] },
+    actions: ["chain publish", "chain colludedChoices"], covers: [g("chain", "publishedRevocationIsHonoured")] },
   { id: "S22", kind: "attack", title: "The operator back-dates an approval by a passkey that no longer speaks for its role",
-    actions: ["chain colluded credential"], covers: [r("chain", "approvalsSignedWhileActive")] },
+    actions: ["chain colludedChoices"], covers: [r("chain", "approvalsSignedWhileActive")] },
   { id: "S23", kind: "attack", title: "The operator withholds a trust anchor admin's removal from a fresh verifier",
-    actions: ["chain removeTrustAnchorAdmin", "chain colluded credential"],
+    actions: ["chain removeTrustAnchorAdmin", "chain colludedChoices"],
     covers: [g("chain", "trustAnchorAuthorityNeedsActiveAdmin"), r("keylog", "removalNotYetSeenIsWithheld")] },
   { id: "S24", kind: "attack", title: "A revocation instruction names a forged target",
     actions: ["chain operatorForges", "chain instruct"], covers: [g("chain", "instructionNeedsAuthority")] },
   { id: "S25", kind: "attack", title: "A retired (rotated or lost) passkey endorses a new credential",
-    actions: ["chain rotate", "chain rotateByRecovery", "chain colluded credential"],
+    actions: ["chain rotate", "chain rotateByRecovery", "chain colludedChoices"],
     covers: [r("chain", "retiredPasskeyEndorsesNothing")] },
   { id: "S26", kind: "attack", title: "A removed organisation admin approves a member",
-    actions: ["chain removeOrgAdmin", "chain colluded credential"], covers: [r("chain", "removedOrgAdminApprovesNothingNew")] },
+    actions: ["chain removeOrgAdmin", "chain colludedChoices"], covers: [r("chain", "removedOrgAdminApprovesNothingNew")] },
   { id: "S27", kind: "attack", title: "A removed trust anchor admin approves through an approver credential",
-    actions: ["chain removeTrustAnchorAdmin", "chain colluded credential"],
+    actions: ["chain removeTrustAnchorAdmin", "chain colludedChoices"],
     covers: [g("chain", "trustAnchorAuthorityNeedsActiveAdmin")] },
   { id: "S28", kind: "attack", title: "An endorsement changes more than the passkeys",
-    actions: ["chain colluded credential"], covers: [g("chain", "endorsementChangesOnlyKeysAndStatus")] },
+    actions: ["chain colludedChoices"], covers: [d("chain", "endorsementChangesOnlyKeysAndStatus")] },
 ];
 
-/** Fails with the gaps between the catalogue and the properties the plans check. */
-export function checkCatalogue(checked: Record<Model, Set<string>>): string[] {
+const actionName = (a: string) => a.split(" ")[1].split("(")[0];
+
+/** Fails with the gaps between the catalogue, the properties the plans check, and the names the models declare. */
+export function checkCatalogue(checked: Record<Model, Set<string>>, names: Record<Model, Set<string>>): string[] {
   const gaps: string[] = [];
   for (const s of SCENARIOS) {
     if (!s.covers.some((c) => checked[c.model].has(c.name))) gaps.push(`${s.id} has no checked property`);
     for (const c of s.covers) if (!checked[c.model].has(c.name)) gaps.push(`${s.id} names ${c.model}:${c.name}, which no plan checks`);
+    for (const a of s.actions) {
+      const model = a.split(" ")[0] as Model;
+      if (!names[model]?.has(actionName(a))) gaps.push(`${s.id} names ${a}, which ${model} does not declare`);
+    }
   }
   for (const model of ["keylog", "chain"] as Model[]) {
     for (const name of checked[model]) {
@@ -104,6 +113,17 @@ export function checkCatalogue(checked: Record<Model, Set<string>>): string[] {
     }
   }
   return gaps;
+}
+
+/**
+ * Fails with every scenario none of whose covering properties is shown in a module: a guarantee or residual that
+ * breaks there, an observation that is reached there, or a property marked definitional.
+ */
+export function checkShown(runs: { model: Model; verdicts: Record<string, boolean> }[]): string[] {
+  const shown = (c: Cover) =>
+    c.role === "definitional" ||
+    runs.some((run) => run.model === c.model && run.verdicts[c.name] === (c.role === "observation"));
+  return SCENARIOS.filter((s) => !s.covers.some(shown)).map((s) => `${s.id}: ${s.covers.map((c) => c.name).join(", ")}`);
 }
 
 /** The catalogue as a Markdown table for the docs. */

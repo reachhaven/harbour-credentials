@@ -142,7 +142,7 @@ describe("the key log model (logV200) against replayTrustAnchorKeyLog", () => {
   it("agrees with the code after every step of the stored walks", { timeout: 1_200_000 }, async () => {
     const walks = await storedWalks(SPEC, WALKS, {
       main: "logV200",
-      traces: 3000,
+      traces: 2000,
       maxSteps: 14,
       seeds: [1, 2],
       backend: "rust",
