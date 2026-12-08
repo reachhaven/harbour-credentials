@@ -24,6 +24,7 @@ import { compactVerify, decodeProtectedHeader, importJWK } from "jose";
 import {
   b64urlDecode,
   b64urlEncode,
+  DEFAULT_MAX_PATH_LENGTH,
   foldPath,
   MerklePathError,
   payloadDigestBytes,
@@ -36,6 +37,8 @@ export const RELYING_PARTY_SERVICE_TYPE = "HavenWebAuthnRelyingParty";
 export const KEY_LOG_SERVICE_TYPE = "HavenTrustAnchorKeyLog";
 export const INSTRUCTION_CONTEXT = "https://schema.reachhaven.com/instructions/v1";
 export const DEFAULT_MAX_EVIDENCE_DEPTH = 8;
+/** Seconds an instruction stays acceptable after its `issuedAt` (spec §4.3). */
+export const DEFAULT_INSTRUCTION_MAX_AGE = 600;
 
 /** Credentials held by a person that carry memberOf, role and authenticators. */
 export const MEMBER_VCTS: readonly string[] = [
@@ -118,6 +121,25 @@ export interface EvidenceOptions {
   maxDepth?: number;
   memberVcts?: readonly string[];
   organisationVcts?: readonly string[];
+  /**
+   * DIDs a member credential may name in `memberOf` after its organisation
+   * (spec §4.3 step 7); the trust anchor DID never counts as one. Default none.
+   */
+  programmeDids?: readonly string[];
+  /** Bound on every `merklePath` (spec §5.2): at most 2^maxPathLength payloads per assertion. Default 10. */
+  maxPathLength?: number;
+}
+
+/** Answers whether an instruction nonce was seen before (spec §4.3). */
+export type NonceSeen = (nonce: string) => boolean | Promise<boolean>;
+
+export interface InstructionEvidenceOptions extends EvidenceOptions {
+  /** Issuer JWT (or SD-JWT) of the credential the instruction names. */
+  targetCredential: string;
+  /** Seconds `issuedAt` may lie before `now`. Default 600. */
+  maxAge?: number;
+  /** Called last, once every other check passed; `true` fails with `nonce-replayed`. Without it, replay is not checked. */
+  nonceSeen?: NonceSeen;
 }
 
 interface Ctx {
@@ -129,6 +151,8 @@ interface Ctx {
   maxDepth: number;
   memberVcts: readonly string[];
   organisationVcts: readonly string[];
+  programmeDids: ReadonlySet<string>;
+  maxPathLength: number;
 }
 
 type Payload = Record<string, unknown>;
@@ -184,9 +208,16 @@ export function payloadDigest(payload: Payload): string {
   return b64urlEncode(payloadDigestBytes(payload));
 }
 
-/** The challenge evidence for `payload` must carry: its digest folded up `merklePath`. */
-export function evidenceChallenge(payload: Payload, merklePath?: unknown): string {
-  return b64urlEncode(foldPath(payloadDigestBytes(payload), merklePath));
+/**
+ * The challenge evidence for `payload` must carry: its digest folded up
+ * `merklePath`, which has at most `options.maxPathLength` elements (spec §5.2).
+ */
+export function evidenceChallenge(
+  payload: Payload,
+  merklePath?: unknown,
+  options: { maxPathLength?: number } = {},
+): string {
+  return b64urlEncode(foldPath(payloadDigestBytes(payload), merklePath, options.maxPathLength));
 }
 
 /** `<ta>#passkey-<b64url(SHA-256(rawId))>`: a trust anchor admin passkey. */
@@ -580,6 +611,23 @@ function memberFields(p: Payload): { org: string; role: "admin" | "member" } | u
   return { org: typeof memberOf === "string" ? memberOf : (memberOf as string[])[0], role: p.role };
 }
 
+/** The first `memberOf` entry after the first that is neither `org` nor a programme DID (spec §4.3 step 7); the trust anchor DID is never one. */
+function unvouchedMemberOf(p: Payload, org: string, ta: string, programmeDids: ReadonlySet<string>): string | undefined {
+  const memberOf = p.memberOf;
+  for (const entry of typeof memberOf === "string" ? [] : (memberOf as string[]).slice(1)) {
+    if (entry !== org && (entry === ta || !programmeDids.has(entry))) return entry;
+  }
+  return undefined;
+}
+
+/** Options that bound verification are non-negative integers; throws `RangeError` otherwise. */
+function checkBound(name: string, value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) {
+    throw new RangeError(`${name} must be a non-negative integer, not ${String(value)}`);
+  }
+  return value as number;
+}
+
 // --- the trust anchor key log (spec §4.5) -----------------------------------
 
 type KeyLogOp =
@@ -669,6 +717,7 @@ async function keyLogCredential(
   ta: string,
   resolveDid: ResolveDid,
   memberVcts: readonly string[],
+  programmeDids: ReadonlySet<string>,
 ): Promise<{ op: Extract<KeyLogOp, { kind: "credential" }>; payload: Payload } | string> {
   const jwt = material.jwt;
   if (typeof jwt !== "string" || !jwt.endsWith("~") || jwt.split("~").length !== 2) {
@@ -695,6 +744,8 @@ async function keyLogCredential(
   ) {
     return "credential is not a trust anchor member credential";
   }
+  const unvouched = unvouchedMemberOf(p, ta, ta, programmeDids);
+  if (unvouched !== undefined) return `credential memberOf names ${unvouched}`;
   const authenticators = new Map<string, Jwk>();
   for (const a of p.authenticators as unknown[]) {
     if (!isObject(a) || !isStr(a.credentialId) || !isObject(a.jwk)) {
@@ -728,13 +779,14 @@ async function verifyLoggedAssertion(
     memberVcts: readonly string[];
     subject?: Payload;
     entryAt: number;
+    maxPathLength: number;
   },
 ): Promise<{ sub: string; bootstrapped: boolean }> {
-  const { keys, rp, ta, memberVcts, subject, entryAt } = options;
+  const { keys, rp, ta, memberVcts, subject, entryAt, maxPathLength } = options;
   if (e.kind !== "approval" || e.approverCredential) {
     throw new Fail("malformed-evidence", 0, "a key log entry takes a trust anchor approval without approverCredential");
   }
-  const challenge = challengeFor(payload, e, 0);
+  const challenge = challengeFor(payload, e, 0, maxPathLength);
   checkClientData(e, challenge, rp.origins, 0);
   checkAuthenticatorData(e, rp.rpId, 0);
   const active = keys.keysAt(anchorTime);
@@ -752,9 +804,10 @@ async function verifyLoggedAssertion(
     sub = subject!.sub as string;
     bootstrapped = true;
   }
-  if (e.approver.sub !== sub || e.approver.memberOf !== ta || e.approver.role !== "admin") {
+  if (e.approver.memberOf !== ta || e.approver.role !== "admin") {
     throw new Fail("approver-mismatch", 0, "key is a trust anchor passkey");
   }
+  if (e.approver.sub !== sub) throw new Fail("approver-sub-mismatch", 0, "the key log seats another sub");
   await verifyAssertionSignature(e, key, 0);
   return { sub, bootstrapped };
 }
@@ -773,7 +826,9 @@ async function verifyLoggedAssertion(
  *
  * `trustAnchorDocument` is the resolved trust anchor DID document; it is
  * resolved through `resolveDid` when absent and is the only document the
- * replay consults. Throws `KeyLogError` on the first violation.
+ * replay consults. A logged credential's `memberOf` entries are the trust
+ * anchor DID or one of `programmeDids`. Throws `KeyLogError` on the first
+ * violation.
  */
 export async function replayTrustAnchorKeyLog(
   entries: unknown,
@@ -782,9 +837,14 @@ export async function replayTrustAnchorKeyLog(
     resolveDid: ResolveDid;
     memberVcts?: readonly string[];
     trustAnchorDocument?: DidDocument;
+    programmeDids?: readonly string[];
+    maxPathLength?: number;
   },
 ): Promise<TrustAnchorKeys> {
+  const maxPathLength =
+    options.maxPathLength === undefined ? DEFAULT_MAX_PATH_LENGTH : checkBound("maxPathLength", options.maxPathLength);
   const memberVcts = options.memberVcts ?? MEMBER_VCTS;
+  const programmeDids = new Set(options.programmeDids ?? []);
   const ta = options.trustAnchorDid;
   const taDoc = options.trustAnchorDocument ?? (await resolveExact(options.resolveDid, ta));
   const rp = readRelyingParty(taDoc);
@@ -828,7 +888,7 @@ export async function replayTrustAnchorKeyLog(
     // The admins seated by the entries before this one decide who may have approved it.
     const soFar = new TrustAnchorKeys([...ops], new Set(jtis), new Set(bootstrapJtis));
     if (entry.kind === "credential") {
-      const checked = await keyLogCredential(material, ta, resolve, memberVcts);
+      const checked = await keyLogCredential(material, ta, resolve, memberVcts, programmeDids);
       if (typeof checked === "string") throw invalid(checked);
       const { op, payload } = checked;
       if (jtis.has(op.jti)) throw invalid("credential jti already logged");
@@ -852,6 +912,7 @@ export async function replayTrustAnchorKeyLog(
           memberVcts,
           subject: payload,
           entryAt: at,
+          maxPathLength,
         }));
       } catch (err) {
         if (err instanceof Fail) throw invalid(`credential evidence: ${err.reason}`);
@@ -867,7 +928,14 @@ export async function replayTrustAnchorKeyLog(
         instr = parseInstruction(material.instruction);
         const e = parseEvidence(material.evidence, 0);
         if (e.approver.sub !== instr.actor) throw new Fail("approver-mismatch", 0, "approver is not the actor");
-        await verifyLoggedAssertion(e, instr, instr.issuedAt, { keys: soFar, rp, ta, memberVcts, entryAt: at });
+        await verifyLoggedAssertion(e, instr, instr.issuedAt, {
+          keys: soFar,
+          rp,
+          ta,
+          memberVcts,
+          entryAt: at,
+          maxPathLength,
+        });
       } catch (err) {
         if (err instanceof Fail) throw invalid(`revocation evidence: ${err.reason}`);
         throw err;
@@ -938,9 +1006,24 @@ function bootstrapKey(
   return ownPasskey(e, p, ctx.ta, ctx.memberVcts);
 }
 
-function challengeFor(payload: Payload, e: HavenWebAuthnEvidence, depth: number): string {
+/** Step 1's issuer JWT check: the payload, or a `Fail` at `depth`. */
+async function verifyIssuerJwt(token: string, resolveDid: ResolveDid, depth: number): Promise<Payload> {
   try {
-    return evidenceChallenge(payload, e.merklePath);
+    return (await verifyDidSignedJwt(token, { resolveDid })).payload;
+  } catch (err) {
+    if (err instanceof JwsVerificationError) throw new Fail(err.reason, depth, err.detail);
+    throw err;
+  }
+}
+
+/** A trust anchor admin: step 5.1, or an admin of the trust anchor (step 7). */
+function isTaAdmin(approver: Approver, ctx: Ctx): boolean {
+  return approver.role === "admin" && (approver.via === "trust-anchor" || approver.memberOf === ctx.ta);
+}
+
+function challengeFor(payload: Payload, e: HavenWebAuthnEvidence, depth: number, maxPathLength: number): string {
+  try {
+    return evidenceChallenge(payload, e.merklePath, { maxPathLength });
   } catch (err) {
     if (err instanceof MerklePathError) throw new Fail("malformed-evidence", depth, err.message);
     throw err;
@@ -981,9 +1064,10 @@ async function verifyAssertion(
       if (!key) throw new Fail("approver-key-not-found", depth, "not a trust anchor admin passkey at iat");
       sub = subject!.sub as string;
     }
-    if (e.approver.sub !== sub || e.approver.memberOf !== ctx.ta || e.approver.role !== "admin") {
+    if (e.approver.memberOf !== ctx.ta || e.approver.role !== "admin") {
       throw new Fail("approver-mismatch", depth, "key is a trust anchor passkey");
     }
+    if (e.approver.sub !== sub) throw new Fail("approver-sub-mismatch", depth, "the key log seats another sub");
     approver = { sub, memberOf: ctx.ta, role: "admin", via: "trust-anchor" };
   }
 
@@ -991,13 +1075,7 @@ async function verifyAssertion(
   if (!key) {
     if (!e.approverCredential) throw new Fail("approver-credential-missing", depth);
     if (depth + 1 > ctx.maxDepth) throw new Fail("depth-exceeded", depth + 1);
-    let ac: Payload;
-    try {
-      ({ payload: ac } = await verifyDidSignedJwt(e.approverCredential, { resolveDid: ctx.resolveDid }));
-    } catch (err) {
-      if (err instanceof JwsVerificationError) throw new Fail(err.reason, depth + 1, err.detail);
-      throw err;
-    }
+    const ac = await verifyIssuerJwt(e.approverCredential, ctx.resolveDid, depth + 1);
     if (!ctx.memberVcts.includes(ac.vct as string)) {
       throw new Fail("approver-credential-not-member", depth + 1, String(ac.vct));
     }
@@ -1032,8 +1110,7 @@ async function verifyAssertion(
 
 /** Step 7: may this approver authorise this credential? */
 function checkAuthority(p: Payload, e: HavenWebAuthnEvidence, approver: Approver, ctx: Ctx, depth: number): void {
-  const isTaAdmin =
-    approver.role === "admin" && (approver.via === "trust-anchor" || approver.memberOf === ctx.ta);
+  const taAdmin = isTaAdmin(approver, ctx);
 
   if (ctx.organisationVcts.includes(p.vct as string)) {
     if (p.iss !== ctx.ta) throw new Fail("issuer-not-trust-anchor", depth);
@@ -1041,13 +1118,15 @@ function checkAuthority(p: Payload, e: HavenWebAuthnEvidence, approver: Approver
       throw new Fail("endorsement-subject-mismatch", depth, "organisation-level credential");
     }
     if (approver.role !== "admin") throw new Fail("approver-not-admin", depth);
-    if (!isTaAdmin) throw new Fail("approver-not-trust-anchor", depth);
+    if (!taAdmin) throw new Fail("approver-not-trust-anchor", depth);
     return;
   }
 
   const fields = memberFields(p);
   if (!fields) throw new Fail("malformed-credential", depth);
   if (p.iss !== fields.org) throw new Fail("issuer-not-organisation", depth);
+  const unvouched = unvouchedMemberOf(p, fields.org, ctx.ta, ctx.programmeDids);
+  if (unvouched !== undefined) throw new Fail("member-of-not-vouched", depth, unvouched);
 
   if (e.kind === "endorsement") {
     if (approver.via !== "credential" || approver.sub !== p.sub || approver.memberOf !== fields.org) {
@@ -1061,16 +1140,43 @@ function checkAuthority(p: Payload, e: HavenWebAuthnEvidence, approver: Approver
 
   if (approver.role !== "admin") throw new Fail("approver-not-admin", depth);
   if (fields.org === ctx.ta) {
-    if (!isTaAdmin) throw new Fail("approver-not-trust-anchor", depth);
+    if (!taAdmin) throw new Fail("approver-not-trust-anchor", depth);
     return;
   }
   if (approver.memberOf === fields.org) return;
   // A trust anchor admin seats an organisation's admins, never its members.
-  if (isTaAdmin && fields.role === "admin") return;
+  if (taAdmin && fields.role === "admin") return;
   throw new Fail(
     "approver-wrong-organisation",
     depth,
-    isTaAdmin ? "trust anchor admin approving a member role" : undefined,
+    taAdmin ? "trust anchor admin approving a member role" : undefined,
+  );
+}
+
+/**
+ * Spec §4.3 step 7: an endorsement keeps `AC.credentialStatus` or replaces it
+ * with a non-empty array of well-formed CRSet entries of the operators `AC`'s
+ * entries name.
+ */
+function statusCarried(ac: Payload, p: Payload): boolean {
+  if (
+    "credentialStatus" in ac === "credentialStatus" in p &&
+    canonicalize(ac.credentialStatus ?? null) === canonicalize(p.credentialStatus ?? null)
+  ) {
+    return true;
+  }
+  const old = ac.credentialStatus;
+  const next = p.credentialStatus;
+  if (!Array.isArray(old) || !Array.isArray(next) || next.length === 0) return false;
+  const operators = new Set(
+    old.filter((st) => isObject(st) && isStr(st.statusServiceOperator)).map((st) => st.statusServiceOperator),
+  );
+  return next.every(
+    (st) =>
+      isObject(st) &&
+      typeof st.id === "string" &&
+      CRSET_ENTRY_ID.test(st.id) &&
+      operators.has(st.statusServiceOperator),
   );
 }
 
@@ -1099,7 +1205,7 @@ async function verifyPayloadChain(
   const e = parseEvidence(p.evidence[0], depth);
   const { approver, approverCredential } = await verifyAssertion(
     e,
-    challengeFor(p, e, depth),
+    challengeFor(p, e, depth, ctx.maxPathLength),
     p.iat,
     ctx,
     depth,
@@ -1108,11 +1214,14 @@ async function verifyPayloadChain(
   );
   checkAuthority(p, e, approver, ctx, depth);
   if (e.kind === "endorsement") {
-    // §4 step 7: a self-endorsement only updates passkeys and reissue metadata.
-    const mutable = new Set(["authenticators", "iat", "jti", "evidence"]);
+    // §4.3 step 7.
+    const mutable = new Set(["authenticators", "iat", "jti", "evidence", "credentialStatus"]);
     const fixed = (payload: Payload) =>
       Object.fromEntries(Object.entries(payload).filter(([key]) => !mutable.has(key)));
-    if (canonicalize(fixed(approverCredential!)) !== canonicalize(fixed(p))) {
+    if (
+      canonicalize(fixed(approverCredential!)) !== canonicalize(fixed(p)) ||
+      !statusCarried(approverCredential!, p)
+    ) {
       throw new Fail("endorsement-payload-mismatch", depth);
     }
   }
@@ -1127,6 +1236,11 @@ async function verifyPayloadChain(
 }
 
 async function context(options: EvidenceOptions): Promise<Ctx> {
+  const maxDepth = options.maxDepth === undefined ? DEFAULT_MAX_EVIDENCE_DEPTH : checkBound("maxDepth", options.maxDepth);
+  const now = options.now === undefined ? Math.floor(Date.now() / 1000) : checkBound("now", options.now);
+  const maxPathLength =
+    options.maxPathLength === undefined ? DEFAULT_MAX_PATH_LENGTH : checkBound("maxPathLength", options.maxPathLength);
+  const programmeDids = new Set(options.programmeDids ?? []);
   let taDoc: DidDocument;
   try {
     taDoc = await resolveExact(options.resolveDid, options.trustAnchorDid);
@@ -1148,6 +1262,8 @@ async function context(options: EvidenceOptions): Promise<Ctx> {
       resolveDid: options.resolveDid,
       memberVcts,
       trustAnchorDocument: taDoc,
+      programmeDids: [...programmeDids],
+      maxPathLength,
     });
   } catch (e) {
     // The log is untrusted input: never crash on it.
@@ -1159,10 +1275,12 @@ async function context(options: EvidenceOptions): Promise<Ctx> {
     ta: options.trustAnchorDid,
     taDoc,
     keys,
-    now: options.now ?? Math.floor(Date.now() / 1000),
-    maxDepth: options.maxDepth ?? DEFAULT_MAX_EVIDENCE_DEPTH,
+    now,
+    maxDepth,
     memberVcts,
     organisationVcts: options.organisationVcts ?? ORGANISATION_VCTS,
+    programmeDids,
+    maxPathLength,
   };
 }
 
@@ -1178,6 +1296,7 @@ async function run(fn: () => Promise<EvidenceApprover[]>): Promise<EvidenceChain
 /**
  * Verify a credential's evidence chain up to the trust anchor. `issuerJwt` is
  * the issuer JWT or the whole SD-JWT. Does not check expiry or revocation.
+ * Throws `RangeError` when `maxDepth` or `now` is not a non-negative integer.
  */
 export async function verifyEvidenceChain(
   issuerJwt: string,
@@ -1185,14 +1304,7 @@ export async function verifyEvidenceChain(
 ): Promise<EvidenceChainResult> {
   return run(async () => {
     const ctx = await context(options);
-    let payload: Payload;
-    try {
-      ({ payload } = await verifyDidSignedJwt(issuerJwt, { resolveDid: options.resolveDid }));
-    } catch (err) {
-      if (err instanceof JwsVerificationError) throw new Fail(err.reason, 0, err.detail);
-      throw err;
-    }
-    return verifyPayloadChain(payload, ctx, 0);
+    return verifyPayloadChain(await verifyIssuerJwt(issuerJwt, options.resolveDid, 0), ctx, 0);
   });
 }
 
@@ -1214,33 +1326,70 @@ export async function verifyEvidenceForPayload(
   );
 }
 
+/** Spec §4.3, for an instruction: a trust anchor admin, an admin of the target's issuer, or the target's holder acting in that issuer. */
+function checkInstructionAuthority(target: Payload, approver: Approver, ctx: Ctx): void {
+  if (isTaAdmin(approver, ctx)) return;
+  if (approver.memberOf === target.iss && (approver.role === "admin" || approver.sub === target.sub)) return;
+  throw new Fail("approver-not-authorised", 0);
+}
+
 /**
- * Evidence for an action that is not an issuance (`haven:RevokeCredential`):
- * the approver must be the instruction's `actor`. Who may revoke what is the
- * caller's policy.
+ * Evidence for an action that is not an issuance (`haven:RevokeCredential`),
+ * spec §4.3 "For an instruction". `targetCredential`'s own evidence chain
+ * must verify (`instruction-target-invalid`), and its `jti` and a
+ * `credentialStatus` entry `id` must equal the instruction's `credential` and
+ * `entry`; `issuedAt` must lie within `maxAge` seconds before `now` (and at
+ * most 60 s after it). The approver must be the instruction's `actor` and a
+ * trust anchor admin, an admin of the target's issuer, or the target's holder
+ * in that issuer; the approver credential's chain is verified. `nonceSeen` is
+ * called last; without it, replay is not checked. Throws `RangeError` when
+ * `maxAge`, `maxDepth` or `now` is not a non-negative integer.
  */
 export async function verifyInstructionEvidence(
   instruction: unknown,
   evidence: unknown,
-  options: EvidenceOptions,
+  options: InstructionEvidenceOptions,
 ): Promise<EvidenceChainResult> {
+  const maxAge = options.maxAge === undefined ? DEFAULT_INSTRUCTION_MAX_AGE : checkBound("maxAge", options.maxAge);
+  const now = options.now === undefined ? Math.floor(Date.now() / 1000) : checkBound("now", options.now);
   return run(async () => {
     const instr = parseInstruction(instruction);
     const e = parseEvidence(evidence, 0);
     if (e.kind !== "approval") throw new Fail("malformed-evidence", 0, "instructions take approval evidence");
     if (e.approver.sub !== instr.actor) throw new Fail("approver-mismatch", 0, "approver is not the actor");
-    const ctx = await context(options);
+    if (instr.issuedAt > now + CLOCK_SKEW_SECONDS) throw new Fail("issued-in-future", 0);
+    if (instr.issuedAt < now - maxAge) throw new Fail("instruction-expired", 0);
+    const ctx = await context({ ...options, now });
+    let target: Payload;
+    try {
+      target = await verifyIssuerJwt(options.targetCredential, options.resolveDid, 0);
+      await verifyPayloadChain(target, ctx, 0);
+    } catch (err) {
+      if (err instanceof Fail) throw new Fail("instruction-target-invalid", 0, `${err.reason} at depth ${err.depth}`);
+      throw err;
+    }
+    const statuses = target.credentialStatus;
+    if (
+      target.jti !== instr.credential ||
+      !(Array.isArray(statuses) && statuses.some((st) => isObject(st) && st.id === instr.entry))
+    ) {
+      throw new Fail("instruction-target-mismatch", 0);
+    }
     const { approver, approverCredential } = await verifyAssertion(
       e,
-      challengeFor(instr, e, 0),
+      challengeFor(instr, e, 0, ctx.maxPathLength),
       instr.issuedAt,
       ctx,
       0,
     );
+    checkInstructionAuthority(target, approver, ctx);
     const approvers: EvidenceApprover[] = [
       { sub: approver.sub, memberOf: approver.memberOf, via: approver.via },
     ];
     if (approverCredential) approvers.push(...(await verifyPayloadChain(approverCredential, ctx, 1)));
+    if (options.nonceSeen && (await options.nonceSeen(instr.nonce as string))) {
+      throw new Fail("nonce-replayed", 0);
+    }
     return approvers;
   });
 }

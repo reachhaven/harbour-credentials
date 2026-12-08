@@ -50,7 +50,7 @@ from harbour.digest_sri import canonical_json
 __all__ = [
     "NODE_PREFIX",
     "EXCLUDED_DIGEST_KEYS",
-    "MAX_PATH_LENGTH",
+    "DEFAULT_MAX_PATH_LENGTH",
     "MerklePathError",
     "b64url_encode",
     "b64url_decode",
@@ -69,9 +69,9 @@ NODE_PREFIX = b"\x01"
 # itself, and a data-integrity proof would be computed over the digest.
 EXCLUDED_DIGEST_KEYS = ("evidence", "proof")
 
-# 2^32 payloads per assertion is far beyond any approval screen; the bound keeps
-# a hostile path from costing a verifier unbounded hashing.
-MAX_PATH_LENGTH = 32
+# Spec §5.2: at most 2^10 = 1024 payloads per assertion unless the verifier
+# raises the bound.
+DEFAULT_MAX_PATH_LENGTH = 10
 
 _B64URL = re.compile(r"^[A-Za-z0-9_-]*$")
 
@@ -148,20 +148,31 @@ def inclusion_path(leaves: list[bytes], index: int) -> list[dict[str, str]]:
     return path
 
 
-def fold_path(leaf: bytes, path: Any) -> bytes:
+def fold_path(
+    leaf: bytes, path: Any, max_path_length: int = DEFAULT_MAX_PATH_LENGTH
+) -> bytes:
     """Fold *leaf* up *path* and return the root it commits to.
 
     ``None`` or an empty list is the path of a batch of one (the root is the
     leaf). Raises :class:`MerklePathError` for anything that is not a list of at
-    most :data:`MAX_PATH_LENGTH` elements ``{"hash": <32 bytes b64url>,
-    "position": "left"|"right"}``.
+    most *max_path_length* elements ``{"hash": <32 bytes b64url>,
+    "position": "left"|"right"}``, and :class:`ValueError` when
+    *max_path_length* is not a non-negative integer.
     """
+    if (
+        isinstance(max_path_length, bool)
+        or not isinstance(max_path_length, int)
+        or max_path_length < 0
+    ):
+        raise ValueError(
+            f"max_path_length must be a non-negative integer, not {max_path_length!r}"
+        )
     if path is None:
         return leaf
     if not isinstance(path, list):
         raise MerklePathError("merklePath must be a list")
-    if len(path) > MAX_PATH_LENGTH:
-        raise MerklePathError(f"merklePath longer than {MAX_PATH_LENGTH}")
+    if len(path) > max_path_length:
+        raise MerklePathError(f"merklePath longer than {max_path_length}")
     acc = leaf
     for step in path:
         if not isinstance(step, dict):
@@ -182,10 +193,15 @@ def fold_path(leaf: bytes, path: Any) -> bytes:
     return acc
 
 
-def verify_inclusion(leaf: bytes, path: Any, root: bytes) -> bool:
+def verify_inclusion(
+    leaf: bytes,
+    path: Any,
+    root: bytes,
+    max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
+) -> bool:
     """Fold *leaf* through *path* and compare (constant time) with *root*."""
     try:
-        return hmac.compare_digest(fold_path(leaf, path), root)
+        return hmac.compare_digest(fold_path(leaf, path, max_path_length), root)
     except MerklePathError:
         return False
 
