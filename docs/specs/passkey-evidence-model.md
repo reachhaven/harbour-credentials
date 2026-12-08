@@ -225,18 +225,17 @@ flowchart LR
   Witness{{witness}} -. closes .-> S18
   Witness -. closes .-> S19
   Witness -. closes .-> S23
-  RuleA{{rule a}} -. closes .-> S25
-  RuleB{{rule b}} -. closes .-> S26
-  RuleA -. closes .-> S14
-  RuleB -. closes .-> S14
-  RuleA -. closes .-> S22
+  Rules{{rules a and b}} -. closes .-> S25
+  Rules -. closes .-> S26
+  Rules -. closes .-> S14
+  Rules -. closes .-> S22
   Pinning{{pinning}} -. closes .-> S20
   Chain{{approver chain check}} -. closes .-> S17[S17 forged credential]
 ```
 
 Solid arrows: a scenario leads into or depends on the next. Dotted arrows: a feature of the design closes an attack,
 as the [results](#results) show, if honest writes reach the witness. Rules (a) and (b) close S14, S22, S25 and S26
-only with the witness and only for a verifier that reads the complete witnessed credential log. The witness closes
+only together (either rule alone leaves all three chain residuals open, finding 6), only with the witness and only for a verifier that reads the complete witnessed credential log. The witness closes
 S18, S19 and S23 together with the check at `at`. m-of-n closes nothing on its own (finding 3), so it has no arrow.
 
 ## Guarantees
@@ -255,7 +254,7 @@ breaks only where that input or rule is switched off.
 | `noMemberWithoutOrgAdminPasskey` | chain | checked | The operator alone makes no member credential verify. |
 | `noOrganisationWithoutTrustAnchorPasskey` | chain | checked | The operator alone makes no organisation credential verify. |
 | `trustAnchorAuthorityNeedsActiveAdmin` | chain | definitional where the verifier sees the key log (witness, current verifier) | Trust anchor authority needs a passkey that was a trust anchor admin passkey at `iat`. |
-| `endorsementChangesOnlyKeysAndStatus` | chain | definitional (§4.3 step 7) | An endorsement changes only the passkeys, the CRSet entry, `iat` and `jti`. |
+| `endorsementChangesOnlyKeysAndStatus` | chain | definitional (§4.3 step 7) | An endorsement changes only the passkeys, the CRSet entry, `iat` and `jti`. That a new CRSet entry names one of the old operators (`statusCarried`) is checked by the evidence vectors, not by this property. |
 | `instructionNeedsAuthority` | chain | checked in the 2.0.0, `chainDesign*` and `chainCombinedRulesInstructions` modules, not exercised in the other combined ones | A revocation instruction needs a trust anchor admin, an admin of the issuer, or the holder, and a real target. |
 | `issuerSignedCredentialsVerify` | chain | checked in the rules modules without a CRSet (control `chainCombinedJunkSuccessor`) | Every credential the honest issuer signed through an approver credential that verifies, verifies itself; nothing the operator logs retires an honest approver credential. In the CRSet modules a snapshot published at the instant of an honest approval counts as revoking at that instant, so the property is not checked there. |
 | `publishedRevocationIsHonoured` | chain | definitional where the verifier sees the CRSet (witness, pinning) | A credential whose revocation was published approves nothing dated after the publish. |
@@ -597,8 +596,10 @@ Abstractions:
 
 No result here is unbounded. The attempt below reaches Apalache's solver but is neither proved nor refuted.
 
-The models are checked with Quint 0.35.0-haven.1, the reachhaven/quint fork (signed tag `v0.35.0-haven.1`, commit
-52c62621), pinned in `src/typescript/harbour/package.json`. It defines `allListsUpTo`, `getOnlyElement`, `foldr`
+Quint 0.35.0-haven.1, the reachhaven/quint fork (signed tag `v0.35.0-haven.1`, commit 52c62621), is pinned in
+`src/typescript/harbour/package.json`. Most TLC results above were produced with Quint 0.35.0 before the pin, and
+`logCombinedWitness` was rerun with the fork. Both versions compile every
+module of `keylog.qnt` and `chain.qnt` to byte-identical TLA+, so the verdicts carry over. It defines `allListsUpTo`, `getOnlyElement`, `foldr`
 and `q::debug` as Quint definitions for `quint verify` with Apalache 0.62.4. Quint 0.35.0 does not translate
 `allListsUpTo` in a module imported as an instance into Apalache's input.
 

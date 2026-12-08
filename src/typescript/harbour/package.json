@@ -10,7 +10,7 @@
     "build": "tsc",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "tsc --noEmit",
+    "lint": "tsc --noEmit && tsc -p models",
     "story:sign": "tsx story-sign.ts",
     "story:verify": "tsx story-verify.ts",
     "story:digests": "tsx story-digests.ts"
