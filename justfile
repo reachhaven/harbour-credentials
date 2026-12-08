@@ -261,6 +261,10 @@ test-cov:
 test-ts:
     cd {{TS_DIR}} && {{yarn}} install && {{yarn}} test
 
+# Check the passkey evidence models exhaustively with TLC (needs Java 21+; takes about eight hours).
+check-models:
+    cd {{TS_DIR}} && {{yarn}} install && {{yarn}} node models/check.mts
+
 # Run the cross-runtime interop tests (requires both Python + TypeScript).
 test-interop:
     {{run}} python -m pytest tests/interop/ -v -rs

@@ -1,0 +1,765 @@
+{
+  "logV200": {
+    "states": 101365,
+    "transitions": 1657481,
+    "seconds": 558,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": false,
+      "operatorAloneCannotEmptyAdmins": false,
+      "removedAdminApprovesNothingNew": false,
+      "pinnedVerifierRejectsFork": false,
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true
+    },
+    "table": "Module `logV200`: 101365 reachable states and 1657481 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | violated | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | violated | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | violated | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |"
+  },
+  "logV200Pinned": {
+    "states": 18759,
+    "transitions": 175577,
+    "seconds": 307,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": false,
+      "operatorAloneCannotEmptyAdmins": false,
+      "removedAdminApprovesNothingNew": false,
+      "pinnedVerifierRejectsFork": true,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true
+    },
+    "table": "Module `logV200Pinned`: 18759 reachable states and 175577 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | violated | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | violated | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |"
+  },
+  "logV200PinnedSignedRemovals": {
+    "states": 11676,
+    "transitions": 84159,
+    "seconds": 307,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": false,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": false,
+      "pinnedVerifierRejectsFork": true,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true
+    },
+    "table": "Module `logV200PinnedSignedRemovals`: 11676 reachable states and 84159 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | violated | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |"
+  },
+  "logDesignRecovery": {
+    "states": 7338,
+    "transitions": 54528,
+    "seconds": 344,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": true,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": true,
+      "pinnedVerifierRejectsFork": true,
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryAfterAllAdminsLost": true
+    },
+    "table": "Module `logDesignRecovery`: 7338 reachable states and 54528 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | holds | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | holds | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryAfterAllAdminsLost` | observation | reached | After every admin key is gone, a recovery key seats a new admin. |"
+  },
+  "logDesignGenesisOnly": {
+    "states": 5764,
+    "transitions": 43683,
+    "seconds": 361,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": true,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": true,
+      "pinnedVerifierRejectsFork": true,
+      "noRecoveryAfterAllAdminsLost": true,
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true
+    },
+    "table": "Module `logDesignGenesisOnly`: 5764 reachable states and 43683 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | holds | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | holds | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `noRecoveryAfterAllAdminsLost` | invariant | holds | Once every admin key is gone, nobody is ever seated again. |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |"
+  },
+  "logDesignNoAtCheck": {
+    "states": 8836,
+    "transitions": 62933,
+    "seconds": 299,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": true,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": false,
+      "pinnedVerifierRejectsFork": true,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true
+    },
+    "table": "Module `logDesignNoAtCheck`: 8836 reachable states and 62933 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | holds | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |"
+  },
+  "chainAt82c4c76": {
+    "states": 1070222,
+    "transitions": 1439549,
+    "seconds": 3339,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": false,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "instructionNeedsAuthority": false,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": true,
+      "aHolderRevokes": true,
+      "anotherOrganisationIsRefused": true
+    },
+    "table": "Module `chainAt82c4c76`: 1070222 reachable states and 1439549 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | violated | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `instructionNeedsAuthority` | invariant | violated | instructionNeedsAuthority: an accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | reached | An admin of another organisation is refused. |"
+  },
+  "chainV200": {
+    "states": 1070222,
+    "transitions": 1439549,
+    "seconds": 4353,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": false,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "instructionNeedsAuthority": true,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": true,
+      "aHolderRevokes": true,
+      "anotherOrganisationIsRefused": true
+    },
+    "table": "Module `chainV200`: 1070222 reachable states and 1439549 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | violated | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `instructionNeedsAuthority` | invariant | holds | instructionNeedsAuthority: an accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | reached | An admin of another organisation is refused. |"
+  },
+  "chainV200NoTargetCheck": {
+    "states": 1070222,
+    "transitions": 1439549,
+    "seconds": 3228,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": false,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "instructionNeedsAuthority": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": true,
+      "aHolderRevokes": true,
+      "anotherOrganisationIsRefused": true
+    },
+    "table": "Module `chainV200NoTargetCheck`: 1070222 reachable states and 1439549 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | violated | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `instructionNeedsAuthority` | invariant | violated | instructionNeedsAuthority: an accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | reached | An admin of another organisation is refused. |"
+  },
+  "chainDesign": {
+    "states": 1041202,
+    "transitions": 1399423,
+    "seconds": 5116,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "instructionNeedsAuthority": true,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": true,
+      "aHolderRevokes": true,
+      "anotherOrganisationIsRefused": true
+    },
+    "table": "Module `chainDesign`: 1041202 reachable states and 1399423 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `instructionNeedsAuthority` | invariant | holds | instructionNeedsAuthority: an accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | reached | An admin of another organisation is refused. |"
+  },
+  "chainDesignOrgLogs": {
+    "states": 1041202,
+    "transitions": 1399423,
+    "seconds": 5774,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "instructionNeedsAuthority": true,
+      "removedOrgAdminApprovesNothingNew": true,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": true,
+      "aHolderRevokes": true,
+      "anotherOrganisationIsRefused": true
+    },
+    "table": "Module `chainDesignOrgLogs`: 1041202 reachable states and 1399423 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `instructionNeedsAuthority` | invariant | holds | instructionNeedsAuthority: an accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. |\n| `removedOrgAdminApprovesNothingNew` | invariant | holds |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | reached | An admin of another organisation is refused. |"
+  },
+  "logCombinedMinimal": {
+    "states": 10901,
+    "transitions": 168440,
+    "seconds": 453,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": true,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": true,
+      "pinnedVerifierRejectsFork": true,
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true
+    },
+    "table": "Module `logCombinedMinimal`: 10901 reachable states and 168440 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | holds | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | holds | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |"
+  },
+  "logCombinedQuorum": {
+    "states": 26421,
+    "transitions": 561132,
+    "seconds": 1395,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": true,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": true,
+      "pinnedVerifierRejectsFork": true,
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true,
+      "aThresholdIsChanged": true,
+      "aChangedThresholdApplies": true,
+      "aSeatIsApprovedByQuorum": true
+    },
+    "table": "Module `logCombinedQuorum`: 26421 reachable states and 561132 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | holds | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | holds | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |\n| `aThresholdIsChanged` | observation | reached | m-of-n admins change m. |\n| `aChangedThresholdApplies` | observation | reached | An entry after a change of m is checked against the new m. |\n| `aSeatIsApprovedByQuorum` | observation | reached | m-of-n admins seat an admin. |"
+  },
+  "logCombinedQuorumK1": {
+    "states": 107256,
+    "transitions": 1545945,
+    "seconds": 1617,
+    "verdicts": {
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true,
+      "aThresholdIsChanged": false,
+      "aChangedThresholdApplies": false,
+      "aSeatIsApprovedByQuorum": false
+    },
+    "table": "Module `logCombinedQuorumK1`: 107256 reachable states and 1545945 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |\n| `aThresholdIsChanged` | observation | never reached | m-of-n admins change m. |\n| `aChangedThresholdApplies` | observation | never reached | An entry after a change of m is checked against the new m. |\n| `aSeatIsApprovedByQuorum` | observation | never reached | m-of-n admins seat an admin. |"
+  },
+  "logCombinedQuorumK1NoAtCheck": {
+    "states": 129538,
+    "transitions": 1675863,
+    "seconds": 2169,
+    "verdicts": {
+      "removedAdminApprovesNothingNew": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true,
+      "aThresholdIsChanged": false,
+      "aChangedThresholdApplies": false,
+      "aSeatIsApprovedByQuorum": false
+    },
+    "table": "Module `logCombinedQuorumK1NoAtCheck`: 129538 reachable states and 1675863 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |\n| `aThresholdIsChanged` | observation | never reached | m-of-n admins change m. |\n| `aChangedThresholdApplies` | observation | never reached | An entry after a change of m is checked against the new m. |\n| `aSeatIsApprovedByQuorum` | observation | never reached | m-of-n admins seat an admin. |"
+  },
+  "logCombinedQuorumGenesisOnly": {
+    "states": 116362,
+    "transitions": 1689768,
+    "seconds": 920,
+    "verdicts": {
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true,
+      "aThresholdIsChanged": true,
+      "aChangedThresholdApplies": true,
+      "aSeatIsApprovedByQuorum": true
+    },
+    "table": "Module `logCombinedQuorumGenesisOnly`: 116362 reachable states and 1689768 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |\n| `aThresholdIsChanged` | observation | reached | m-of-n admins change m. |\n| `aChangedThresholdApplies` | observation | reached | An entry after a change of m is checked against the new m. |\n| `aSeatIsApprovedByQuorum` | observation | reached | m-of-n admins seat an admin. |"
+  },
+  "logCombinedWitness": {
+    "states": 6309,
+    "transitions": 109620,
+    "seconds": 63,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": true,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": true,
+      "pinnedVerifierRejectsFork": true,
+      "removalNotYetSeenIsWithheld": true,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true
+    },
+    "table": "Module `logCombinedWitness`: 6309 reachable states and 109620 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | holds | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | holds | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `removalNotYetSeenIsWithheld` | invariant | holds |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |"
+  },
+  "logCombinedWitnessNoPinning": {
+    "states": 6309,
+    "transitions": 110570,
+    "seconds": 65,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": true,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": true,
+      "pinnedVerifierRejectsFork": true,
+      "removalNotYetSeenIsWithheld": true,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true
+    },
+    "table": "Module `logCombinedWitnessNoPinning`: 6309 reachable states and 110570 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | holds | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | holds | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `removalNotYetSeenIsWithheld` | invariant | holds |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |"
+  },
+  "logCombinedFull": {
+    "states": 21273,
+    "transitions": 393326,
+    "seconds": 221,
+    "verdicts": {
+      "operatorAloneSeatsNoAdmin": true,
+      "operatorAloneCannotEmptyAdmins": true,
+      "removedAdminApprovesNothingNew": true,
+      "pinnedVerifierRejectsFork": true,
+      "removalNotYetSeenIsWithheld": true,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true,
+      "aThresholdIsChanged": true,
+      "aChangedThresholdApplies": true,
+      "aSeatIsApprovedByQuorum": true
+    },
+    "table": "Module `logCombinedFull`: 21273 reachable states and 393326 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `operatorAloneSeatsNoAdmin` | invariant | holds | operatorAloneSeatsNoAdmin: a log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. The operator, with every signing key and the log server, seats no trust anchor admin and acts as none without a passkey assertion by someone else. |\n| `operatorAloneCannotEmptyAdmins` | invariant | holds | operatorAloneCannotEmptyAdmins: every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. The operator alone removes no admin passkey, so it cannot empty the admin set by removals and reopen a bootstrap. |\n| `removedAdminApprovesNothingNew` | invariant | holds | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `pinnedVerifierRejectsFork` | invariant | holds | pinnedVerifierRejectsFork: a verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. |\n| `removalNotYetSeenIsWithheld` | invariant | holds |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |\n| `aThresholdIsChanged` | observation | reached | m-of-n admins change m. |\n| `aChangedThresholdApplies` | observation | reached | An entry after a change of m is checked against the new m. |\n| `aSeatIsApprovedByQuorum` | observation | reached | m-of-n admins seat an admin. |"
+  },
+  "logCombinedFullNoWitness": {
+    "states": 29306,
+    "transitions": 576000,
+    "seconds": 380,
+    "verdicts": {
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "recoveryByShareholders": true,
+      "aForkIsDetected": true,
+      "aThresholdIsChanged": true,
+      "aChangedThresholdApplies": true,
+      "aSeatIsApprovedByQuorum": true
+    },
+    "table": "Module `logCombinedFullNoWitness`: 29306 reachable states and 576000 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |\n| `recoveryByShareholders` | observation | reached | After every admin key is gone, `Quorum` recovery shareholders seat a new admin. |\n| `aForkIsDetected` | observation | reached | A verifier that holds a head rejects a fork the operator serves. |\n| `aThresholdIsChanged` | observation | reached | m-of-n admins change m. |\n| `aChangedThresholdApplies` | observation | reached | An entry after a change of m is checked against the new m. |\n| `aSeatIsApprovedByQuorum` | observation | reached | m-of-n admins seat an admin. |"
+  },
+  "logCombinedWitnessNoAtCheck": {
+    "states": 7168,
+    "transitions": 113751,
+    "seconds": 151,
+    "verdicts": {
+      "removedAdminApprovesNothingNew": false,
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true
+    },
+    "table": "Module `logCombinedWitnessNoAtCheck`: 7168 reachable states and 113751 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |"
+  },
+  "logCombinedFullNoAtCheck": {
+    "states": 21905,
+    "transitions": 397390,
+    "seconds": 357,
+    "verdicts": {
+      "removedAdminApprovesNothingNew": false,
+      "removalNotYetSeenIsWithheld": false,
+      "theVerifierFollowsTheLog": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true
+    },
+    "table": "Module `logCombinedFullNoAtCheck`: 21905 reachable states and 397390 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removedAdminApprovesNothingNew` | invariant | violated | removedAdminApprovesNothingNew: no entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). |\n| `removalNotYetSeenIsWithheld` | invariant | violated |  |\n| `theVerifierFollowsTheLog` | observation | reached | The verifier accepted a log of three entries or more. |\n| `aSecondAdminIsSeated` | observation | reached | Two trust anchor admins are seated in an accepted log. |\n| `aPasskeyIsRotated` | observation | reached | An admin's rotated passkey is active in an accepted log. |\n| `anAdminIsRemoved` | observation | reached | An accepted log demotes or revokes an admin while another stays seated. |"
+  },
+  "chainCombinedMinimal": {
+    "states": 28733,
+    "transitions": 33471,
+    "seconds": 292,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedMinimal`: 28733 reachable states and 33471 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedFresh": {
+    "states": 28733,
+    "transitions": 33471,
+    "seconds": 277,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": false,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedFresh`: 28733 reachable states and 33471 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | violated | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedOrgLogs": {
+    "states": 28733,
+    "transitions": 33471,
+    "seconds": 314,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": true,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedOrgLogs`: 28733 reachable states and 33471 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | holds |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedCrset": {
+    "states": 321855,
+    "transitions": 395459,
+    "seconds": 1950,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "publishedRevocationIsHonoured": true,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedCrset`: 321855 reachable states and 395459 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `publishedRevocationIsHonoured` | invariant | holds |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedCrsetNoPinning": {
+    "states": 321855,
+    "transitions": 395459,
+    "seconds": 550,
+    "verdicts": {
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "publishedRevocationIsHonoured": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedCrsetNoPinning`: 321855 reachable states and 395459 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `publishedRevocationIsHonoured` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedCrsetFresh": {
+    "states": 321855,
+    "transitions": 395459,
+    "seconds": 1594,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": false,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "publishedRevocationIsHonoured": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedCrsetFresh`: 321855 reachable states and 395459 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | violated | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `publishedRevocationIsHonoured` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedWitness": {
+    "states": 28733,
+    "transitions": 33471,
+    "seconds": 304,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedWitness`: 28733 reachable states and 33471 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedFull": {
+    "states": 321855,
+    "transitions": 395459,
+    "seconds": 2222,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": true,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "publishedRevocationIsHonoured": true,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedFull`: 321855 reachable states and 395459 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | holds |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `publishedRevocationIsHonoured` | invariant | holds |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedFullNoWitness": {
+    "states": 321855,
+    "transitions": 395459,
+    "seconds": 568,
+    "verdicts": {
+      "trustAnchorAuthorityNeedsActiveAdmin": false,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "publishedRevocationIsHonoured": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedFullNoWitness`: 321855 reachable states and 395459 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | violated | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `publishedRevocationIsHonoured` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedSuccessorRule": {
+    "states": 30659,
+    "transitions": 35811,
+    "seconds": 561,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "issuerSignedCredentialsVerify": true,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedSuccessorRule`: 30659 reachable states and 35811 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `issuerSignedCredentialsVerify` | invariant | holds |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedRemovalRuleOnly": {
+    "states": 28733,
+    "transitions": 33471,
+    "seconds": 204,
+    "verdicts": {
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedRemovalRuleOnly`: 28733 reachable states and 33471 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedRules": {
+    "states": 30659,
+    "transitions": 35811,
+    "seconds": 298,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": true,
+      "retiredPasskeyEndorsesNothing": true,
+      "approvalsSignedWhileActive": true,
+      "issuerSignedCredentialsVerify": true,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedRules`: 30659 reachable states and 35811 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | holds |  |\n| `retiredPasskeyEndorsesNothing` | invariant | holds |  |\n| `approvalsSignedWhileActive` | invariant | holds |  |\n| `issuerSignedCredentialsVerify` | invariant | holds |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedJunkSuccessor": {
+    "states": 30659,
+    "transitions": 35811,
+    "seconds": 121,
+    "verdicts": {
+      "issuerSignedCredentialsVerify": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedJunkSuccessor`: 30659 reachable states and 35811 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `issuerSignedCredentialsVerify` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedRulesInstructions": {
+    "states": 198852,
+    "transitions": 254210,
+    "seconds": 884,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "instructionNeedsAuthority": true,
+      "removedOrgAdminApprovesNothingNew": true,
+      "retiredPasskeyEndorsesNothing": true,
+      "approvalsSignedWhileActive": true,
+      "issuerSignedCredentialsVerify": true,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": true,
+      "aHolderRevokes": true,
+      "anotherOrganisationIsRefused": true,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true,
+      "anInstructionOutlivesItsSigner": true
+    },
+    "table": "Module `chainCombinedRulesInstructions`: 198852 reachable states and 254210 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `instructionNeedsAuthority` | invariant | holds | instructionNeedsAuthority: an accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. |\n| `removedOrgAdminApprovesNothingNew` | invariant | holds |  |\n| `retiredPasskeyEndorsesNothing` | invariant | holds |  |\n| `approvalsSignedWhileActive` | invariant | holds |  |\n| `issuerSignedCredentialsVerify` | invariant | holds |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |\n| `anInstructionOutlivesItsSigner` | observation | reached | An instruction stays accepted after its signer's passkey is retired. |"
+  },
+  "chainCombinedRulesNoWitness": {
+    "states": 30659,
+    "transitions": 35811,
+    "seconds": 200,
+    "verdicts": {
+      "removedOrgAdminApprovesNothingNew": false,
+      "retiredPasskeyEndorsesNothing": false,
+      "approvalsSignedWhileActive": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedRulesNoWitness`: 30659 reachable states and 35811 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `removedOrgAdminApprovesNothingNew` | invariant | violated |  |\n| `retiredPasskeyEndorsesNothing` | invariant | violated |  |\n| `approvalsSignedWhileActive` | invariant | violated |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainCombinedFullRules": {
+    "states": 341448,
+    "transitions": 418141,
+    "seconds": 2139,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": true,
+      "noOrganisationWithoutTrustAnchorPasskey": true,
+      "trustAnchorAuthorityNeedsActiveAdmin": true,
+      "endorsementChangesOnlyKeysAndStatus": true,
+      "removedOrgAdminApprovesNothingNew": true,
+      "retiredPasskeyEndorsesNothing": true,
+      "approvalsSignedWhileActive": true,
+      "publishedRevocationIsHonoured": true,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainCombinedFullRules`: 341448 reachable states and 418141 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | holds | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | holds | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `trustAnchorAuthorityNeedsActiveAdmin` | invariant | holds | trustAnchorAuthorityNeedsActiveAdmin: every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. |\n| `endorsementChangesOnlyKeysAndStatus` | invariant | holds | endorsementChangesOnlyKeysAndStatus: a verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. |\n| `removedOrgAdminApprovesNothingNew` | invariant | holds |  |\n| `retiredPasskeyEndorsesNothing` | invariant | holds |  |\n| `approvalsSignedWhileActive` | invariant | holds |  |\n| `publishedRevocationIsHonoured` | invariant | holds |  |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  },
+  "chainUnverifiedApprover": {
+    "states": 29768,
+    "transitions": 34725,
+    "seconds": 115,
+    "verdicts": {
+      "noMemberWithoutOrgAdminPasskey": false,
+      "noOrganisationWithoutTrustAnchorPasskey": false,
+      "anOrganisationIsOnboarded": true,
+      "aMemberIsApproved": true,
+      "aPasskeyIsRotated": false,
+      "aHolderRevokes": false,
+      "anotherOrganisationIsRefused": false,
+      "anAdminRotatesByRecoveryPasskey": true,
+      "anOrgAdminIsRemoved": true
+    },
+    "table": "Module `chainUnverifiedApprover`: 29768 reachable states and 34725 transitions, all explored.\n\n| Property | Kind | Result | Meaning |\n| --- | --- | --- | --- |\n| `noMemberWithoutOrgAdminPasskey` | invariant | violated | noMemberWithoutOrgAdminPasskey: every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. |\n| `noOrganisationWithoutTrustAnchorPasskey` | invariant | violated | noOrganisationWithoutTrustAnchorPasskey: every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. |\n| `anOrganisationIsOnboarded` | observation | reached | O1 is onboarded: its organisation credential and its first admin's credential verify. |\n| `aMemberIsApproved` | observation | reached | A member approved by their organisation's admin verifies. |\n| `aPasskeyIsRotated` | observation | never reached | A member's rotated passkey verifies and the predecessor's entry is revoked. |\n| `aHolderRevokes` | observation | never reached | A holder revokes their own credential. |\n| `anotherOrganisationIsRefused` | observation | never reached | An admin of another organisation is refused. |\n| `anAdminRotatesByRecoveryPasskey` | observation | reached | O1's admin replaces a lost passkey through their recovery passkey. |\n| `anOrgAdminIsRemoved` | observation | reached | O1's admin is removed while the member they approved still verifies. |"
+  }
+}
