@@ -10,7 +10,9 @@ export const SPEC: Record<Model, string> = { keylog: "keylog.qnt", chain: "chain
 export const modelOf = (spec: string): Model => (spec === SPEC.keylog ? "keylog" : "chain");
 
 export const here = (name: string) => fileURLToPath(new URL(name, import.meta.url));
-const text = (spec: string) => readFileSync(here(spec), "utf8");
+// LF line endings, as Git on Windows may check the files out with CRLF: the fingerprints and the module boundaries
+// (`\n}\n`) must not depend on the checkout.
+const text = (spec: string) => readFileSync(here(spec), "utf8").replace(/\r\n/g, "\n");
 
 /** The shared module of a model file: everything before its second `module`. */
 const shared = (spec: string) => {
