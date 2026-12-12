@@ -5,7 +5,9 @@
  * log replays and which admin passkeys it lists as active must equal the model.
  */
 
-import { resolve } from "node:path";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { coverage, replay, storedWalks, type Driver } from "@reachhaven/mves-check";
 import { describe, expect, it } from "vitest";
 
@@ -21,10 +23,10 @@ import {
   trustAnchorMemberCredential,
   type SoftPasskey,
 } from "./evidence-builders.js";
+import { alone } from "../../../src/typescript/harbour/models/spec.mts";
 import vectors from "../../fixtures/evidence/evidence-vectors.json";
 
 const MODELS = resolve(__dirname, "../../../src/typescript/harbour/models");
-const SPEC = resolve(MODELS, "keylog.qnt");
 const WALKS = resolve(MODELS, "logV200.walks.json.gz");
 
 const TA = vectors.trustAnchorDid;
@@ -140,14 +142,19 @@ function driver(): Driver {
 
 describe("the key log model (logV200) against replayTrustAnchorKeyLog", () => {
   it("agrees with the code after every step of the stored walks", { timeout: 1_200_000 }, async () => {
-    const walks = await storedWalks(SPEC, WALKS, {
+    // The walks are keyed on the model text they come from. The key log model file holds some forty modules, so the
+    // walks get the shared module and `logV200` alone: a change to another module leaves them valid.
+    const dir = await mkdtemp(join(tmpdir(), "keylog-model-"));
+    const spec = join(dir, "keylog.qnt");
+    await writeFile(spec, alone("keylog.qnt", "logV200"));
+    const walks = await storedWalks(spec, WALKS, {
       main: "logV200",
       traces: 2000,
       maxSteps: 14,
       seeds: [1, 2],
       backend: "rust",
       check: !process.env.MVES_UPDATE,
-    });
+    }).finally(() => rm(dir, { recursive: true, force: true }));
     const covered = coverage(walks);
     expect(covered.states).toBeGreaterThan(0);
     const result = await replay(walks, driver, { expected: ({ shown }) => ({ shown }) });

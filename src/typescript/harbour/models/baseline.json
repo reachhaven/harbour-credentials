@@ -1,0 +1,651 @@
+{
+  "commit": "cf34e9c527168fc1da83ef78b5fec3ef3bed2c12",
+  "modules": {
+    "logV200": {
+      "states": 101365,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": false,
+        "operatorAloneCannotEmptyAdmins": false,
+        "removedAdminApprovesNothingNew": false,
+        "pinnedVerifierRejectsFork": false,
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true
+      }
+    },
+    "logV200Pinned": {
+      "states": 18759,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": false,
+        "operatorAloneCannotEmptyAdmins": false,
+        "removedAdminApprovesNothingNew": false,
+        "pinnedVerifierRejectsFork": true,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true
+      }
+    },
+    "logV200PinnedSignedRemovals": {
+      "states": 11676,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": false,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": false,
+        "pinnedVerifierRejectsFork": true,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true
+      }
+    },
+    "logDesignRecovery": {
+      "states": 7338,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": true,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": true,
+        "pinnedVerifierRejectsFork": true,
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryAfterAllAdminsLost": true
+      }
+    },
+    "logDesignGenesisOnly": {
+      "states": 5764,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": true,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": true,
+        "pinnedVerifierRejectsFork": true,
+        "noRecoveryAfterAllAdminsLost": true,
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true
+      }
+    },
+    "logDesignNoAtCheck": {
+      "states": 8836,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": true,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": false,
+        "pinnedVerifierRejectsFork": true,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true
+      }
+    },
+    "chainAt82c4c76": {
+      "states": 1070222,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": false,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "instructionNeedsAuthority": false,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": true,
+        "aHolderRevokes": true,
+        "anotherOrganisationIsRefused": true
+      }
+    },
+    "chainV200": {
+      "states": 1070222,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": false,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "instructionNeedsAuthority": true,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": true,
+        "aHolderRevokes": true,
+        "anotherOrganisationIsRefused": true
+      }
+    },
+    "chainV200NoTargetCheck": {
+      "states": 1070222,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": false,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "instructionNeedsAuthority": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": true,
+        "aHolderRevokes": true,
+        "anotherOrganisationIsRefused": true
+      }
+    },
+    "chainDesign": {
+      "states": 1041202,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "instructionNeedsAuthority": true,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": true,
+        "aHolderRevokes": true,
+        "anotherOrganisationIsRefused": true
+      }
+    },
+    "chainDesignOrgLogs": {
+      "states": 1041202,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "instructionNeedsAuthority": true,
+        "removedOrgAdminApprovesNothingNew": true,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": true,
+        "aHolderRevokes": true,
+        "anotherOrganisationIsRefused": true
+      }
+    },
+    "logCombinedMinimal": {
+      "states": 10901,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": true,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": true,
+        "pinnedVerifierRejectsFork": true,
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true
+      }
+    },
+    "logCombinedQuorum": {
+      "states": 26421,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": true,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": true,
+        "pinnedVerifierRejectsFork": true,
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true,
+        "aThresholdIsChanged": true,
+        "aChangedThresholdApplies": true,
+        "aSeatIsApprovedByQuorum": true
+      }
+    },
+    "logCombinedQuorumK1": {
+      "states": 107256,
+      "verdicts": {
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true,
+        "aThresholdIsChanged": false,
+        "aChangedThresholdApplies": false,
+        "aSeatIsApprovedByQuorum": false
+      }
+    },
+    "logCombinedQuorumK1NoAtCheck": {
+      "states": 129538,
+      "verdicts": {
+        "removedAdminApprovesNothingNew": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true,
+        "aThresholdIsChanged": false,
+        "aChangedThresholdApplies": false,
+        "aSeatIsApprovedByQuorum": false
+      }
+    },
+    "logCombinedQuorumGenesisOnly": {
+      "states": 116362,
+      "verdicts": {
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true,
+        "aThresholdIsChanged": true,
+        "aChangedThresholdApplies": true,
+        "aSeatIsApprovedByQuorum": true
+      }
+    },
+    "logCombinedWitness": {
+      "states": 6309,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": true,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": true,
+        "pinnedVerifierRejectsFork": true,
+        "removalNotYetSeenIsWithheld": true,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true
+      }
+    },
+    "logCombinedWitnessNoPinning": {
+      "states": 6309,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": true,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": true,
+        "pinnedVerifierRejectsFork": true,
+        "removalNotYetSeenIsWithheld": true,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true
+      }
+    },
+    "logCombinedFull": {
+      "states": 21273,
+      "verdicts": {
+        "operatorAloneSeatsNoAdmin": true,
+        "operatorAloneCannotEmptyAdmins": true,
+        "removedAdminApprovesNothingNew": true,
+        "pinnedVerifierRejectsFork": true,
+        "removalNotYetSeenIsWithheld": true,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true,
+        "aThresholdIsChanged": true,
+        "aChangedThresholdApplies": true,
+        "aSeatIsApprovedByQuorum": true
+      }
+    },
+    "logCombinedFullNoWitness": {
+      "states": 29306,
+      "verdicts": {
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true,
+        "recoveryByShareholders": true,
+        "aForkIsDetected": true,
+        "aThresholdIsChanged": true,
+        "aChangedThresholdApplies": true,
+        "aSeatIsApprovedByQuorum": true
+      }
+    },
+    "logCombinedWitnessNoAtCheck": {
+      "states": 7168,
+      "verdicts": {
+        "removedAdminApprovesNothingNew": false,
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true
+      }
+    },
+    "logCombinedFullNoAtCheck": {
+      "states": 21905,
+      "verdicts": {
+        "removedAdminApprovesNothingNew": false,
+        "removalNotYetSeenIsWithheld": false,
+        "theVerifierFollowsTheLog": true,
+        "aSecondAdminIsSeated": true,
+        "aPasskeyIsRotated": true,
+        "anAdminIsRemoved": true
+      }
+    },
+    "chainCombinedMinimal": {
+      "states": 28733,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedFresh": {
+      "states": 28733,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": false,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedOrgLogs": {
+      "states": 28733,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": true,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedCrset": {
+      "states": 321855,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "publishedRevocationIsHonoured": true,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedCrsetNoPinning": {
+      "states": 321855,
+      "verdicts": {
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "publishedRevocationIsHonoured": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedCrsetFresh": {
+      "states": 321855,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": false,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "publishedRevocationIsHonoured": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedWitness": {
+      "states": 28733,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedFull": {
+      "states": 321855,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": true,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "publishedRevocationIsHonoured": true,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedFullNoWitness": {
+      "states": 321855,
+      "verdicts": {
+        "trustAnchorAuthorityNeedsActiveAdmin": false,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "publishedRevocationIsHonoured": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedSuccessorRule": {
+      "states": 30659,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "issuerSignedCredentialsVerify": true,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedRemovalRuleOnly": {
+      "states": 28733,
+      "verdicts": {
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedRules": {
+      "states": 30659,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": true,
+        "retiredPasskeyEndorsesNothing": true,
+        "approvalsSignedWhileActive": true,
+        "issuerSignedCredentialsVerify": true,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedJunkSuccessor": {
+      "states": 30659,
+      "verdicts": {
+        "issuerSignedCredentialsVerify": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedRulesInstructions": {
+      "states": 198852,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "instructionNeedsAuthority": true,
+        "removedOrgAdminApprovesNothingNew": true,
+        "retiredPasskeyEndorsesNothing": true,
+        "approvalsSignedWhileActive": true,
+        "issuerSignedCredentialsVerify": true,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": true,
+        "aHolderRevokes": true,
+        "anotherOrganisationIsRefused": true,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true,
+        "anInstructionOutlivesItsSigner": true
+      }
+    },
+    "chainCombinedRulesNoWitness": {
+      "states": 30659,
+      "verdicts": {
+        "removedOrgAdminApprovesNothingNew": false,
+        "retiredPasskeyEndorsesNothing": false,
+        "approvalsSignedWhileActive": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainCombinedFullRules": {
+      "states": 341448,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": true,
+        "noOrganisationWithoutTrustAnchorPasskey": true,
+        "trustAnchorAuthorityNeedsActiveAdmin": true,
+        "endorsementChangesOnlyKeysAndStatus": true,
+        "removedOrgAdminApprovesNothingNew": true,
+        "retiredPasskeyEndorsesNothing": true,
+        "approvalsSignedWhileActive": true,
+        "publishedRevocationIsHonoured": true,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    },
+    "chainUnverifiedApprover": {
+      "states": 29768,
+      "verdicts": {
+        "noMemberWithoutOrgAdminPasskey": false,
+        "noOrganisationWithoutTrustAnchorPasskey": false,
+        "anOrganisationIsOnboarded": true,
+        "aMemberIsApproved": true,
+        "aPasskeyIsRotated": false,
+        "aHolderRevokes": false,
+        "anotherOrganisationIsRefused": false,
+        "anAdminRotatesByRecoveryPasskey": true,
+        "anOrgAdminIsRemoved": true
+      }
+    }
+  }
+}

@@ -407,9 +407,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@informalsystems/quint@https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.1/informalsystems-quint-0.35.0-haven.1.tgz":
-  version: 0.35.0-haven.1
-  resolution: "@informalsystems/quint@https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.1/informalsystems-quint-0.35.0-haven.1.tgz"
+"@informalsystems/quint@https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.4/informalsystems-quint-0.35.0-haven.4.tgz":
+  version: 0.35.0-haven.4
+  resolution: "@informalsystems/quint@https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.4/informalsystems-quint-0.35.0-haven.4.tgz"
   dependencies:
     "@grpc/grpc-js": "npm:^1.11.1"
     "@grpc/proto-loader": "npm:^0.7.7"
@@ -436,7 +436,7 @@ __metadata:
     yargs: "npm:^17.7.2"
   bin:
     quint: dist/src/cli.js
-  checksum: 10c0/6f396d1eee122de324e6b3bb966fbdfb531dbe0cf8cd2b5c059d704f7c6de1b6b202316ad9bc49f92e0fe7b6b089125238fb0b53823ff15b2c45be023a3be8c9
+  checksum: 10c0/38178a12ed81584aa964eb9ad822d58684b744fa10ce12d5b764f876d978fdb2a7c0db69b212a38145e37850d6c167f5fd839a62b80ac5a7c13080b2a5d667bb
   languageName: node
   linkType: hard
 
@@ -603,9 +603,10 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@reachhaven/harbour-credentials@workspace:."
   dependencies:
-    "@informalsystems/quint": "https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.1/informalsystems-quint-0.35.0-haven.1.tgz"
-    "@reachhaven/mves-check": "npm:0.1.0"
+    "@informalsystems/quint": "https://github.com/reachhaven/quint/releases/download/v0.35.0-haven.4/informalsystems-quint-0.35.0-haven.4.tgz"
+    "@reachhaven/mves-check": "npm:0.2.0"
     "@types/node": "npm:^25.3.0"
+    "@viz-js/viz": "npm:^3.32.0"
     canonicalize: "npm:^3.0.0"
     jose: "npm:^6.0.11"
     tsx: "npm:^4.21.0"
@@ -614,14 +615,14 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@reachhaven/mves-check@npm:0.1.0":
-  version: 0.1.0
-  resolution: "@reachhaven/mves-check@npm:0.1.0"
+"@reachhaven/mves-check@npm:0.2.0":
+  version: 0.2.0
+  resolution: "@reachhaven/mves-check@npm:0.2.0"
   peerDependencies:
-    "@informalsystems/quint": ^0.35.0
+    "@informalsystems/quint": ^0.35.0-0
   bin:
     mves-check: dist/cli.js
-  checksum: 10c0/1d23d73288107c74bcc0bcb37ed56b344e38079de4b7bb83e657a945cdf14a233b6ba1e7a1ae25f3abecb4f26727a33e023874e9fcdd6f86147e98f760c708fc
+  checksum: 10c0/d2dc2ed2dabe34648f119f9b0dae912f0be36b5ebac61d00c8074734d315746a13f40a4ef24b829ab3df6b5eb2bd656c8049ecb08ed08cb66de4ebc8ab6c96bd
   languageName: node
   linkType: hard
 
@@ -977,6 +978,13 @@ __metadata:
     loupe: "npm:^3.1.4"
     tinyrainbow: "npm:^2.0.0"
   checksum: 10c0/024a9b8c8bcc12cf40183c246c244b52ecff861c6deb3477cbf487ac8781ad44c68a9c5fd69f8c1361878e55b97c10d99d511f2597f1f7244b5e5101d028ba64
+  languageName: node
+  linkType: hard
+
+"@viz-js/viz@npm:^3.32.0":
+  version: 3.32.0
+  resolution: "@viz-js/viz@npm:3.32.0"
+  checksum: 10c0/df2e1bfb6689c3f2532289d7a565ec27a4afe30d1e001f04ccb9d6369e9b9acbe73e42f6a7dd78037ab3b64d6f1b7aea9289b8a500fb1933c9bb848ce0d5c4fa
   languageName: node
   linkType: hard
 
