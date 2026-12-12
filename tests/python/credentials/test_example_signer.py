@@ -20,9 +20,8 @@ from credentials.example_signer import (
 from harbour.keys import p256_public_key_to_did_key
 from harbour.verifier import verify_vc_jose, verify_vp_jose
 
-_REPO_ROOT = Path(__file__).resolve().parent
-while _REPO_ROOT.name != "harbour-credentials" and _REPO_ROOT != _REPO_ROOT.parent:
-    _REPO_ROOT = _REPO_ROOT.parent
+# By position, not by the directory name: a clone or worktree may have any name.
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 EXAMPLES_DIR = _REPO_ROOT / "examples"
 GAIAX_EXAMPLES_DIR = EXAMPLES_DIR / "gaiax"
