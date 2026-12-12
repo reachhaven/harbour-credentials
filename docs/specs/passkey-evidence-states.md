@@ -2151,11 +2151,221 @@ Several runs end in the same box: a box hides the clock and the length of the lo
 ## Two admins of one organisation
 
 <!-- mves:begin chart-chain-two-admins -->
+**What to look at.** There are no orange arrows: no move of the operator changes what a verifier accepts. A dashed red arrow is a step only a control takes. **What it means.** In the design, 12 guarantees hold in every state. In 1 of the 1 recorded controls the one difference breaks a guarantee that holds in the design.
+
 B seats a second admin E. Either approves members, and either removes the other. Drawn with the clock cut to one tick (`MaxTime` 1): at their own bounds these modules do not finish within the run limit.
 
-Scenarios this chart draws: [S46](passkey-evidence-model.md#s46).
+Scenarios drawn here: [S46](passkey-evidence-model.md#s46).
 
-No chart: there is no recorded check of this model text for `chainTwoAdminsOneTick`.
+No insider: no passkey signs what the operator shows it.
+
+Module `chainTwoAdminsOneTick` has 247773 reachable states and 247933 transitions, and every property is checked in each state. The chart draws them as 54 boxes and 90 arrows.
+
+In every one of these states these 12 guarantees hold:
+
+- Every member credential that verifies carries a real passkey assertion by someone other than the operator ([`noMemberWithoutOrgAdminPasskey`](passkey-evidence-model.md#property-noMemberWithoutOrgAdminPasskey)).
+- Every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone ([`noOrganisationWithoutTrustAnchorPasskey`](passkey-evidence-model.md#property-noOrganisationWithoutTrustAnchorPasskey)).
+- Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat` ([`trustAnchorAuthorityNeedsActiveAdmin`](passkey-evidence-model.md#property-trustAnchorAuthorityNeedsActiveAdmin)).
+- A verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti` ([`endorsementChangesOnlyKeysAndStatus`](passkey-evidence-model.md#property-endorsementChangesOnlyKeysAndStatus)).
+- An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer ([`instructionNeedsAuthority`](passkey-evidence-model.md#property-instructionNeedsAuthority)).
+- Every credential the honest issuer signed through an approver credential that verifies, verifies itself ([`issuerSignedCredentialsVerify`](passkey-evidence-model.md#property-issuerSignedCredentialsVerify)).
+- Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force ([`approvalsSignedWithAuthority`](passkey-evidence-model.md#property-approvalsSignedWithAuthority)).
+- Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying ([`everyIssuerCheckedCredentialVerifies`](passkey-evidence-model.md#property-everyIssuerCheckedCredentialVerifies)).
+- The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder ([`removalsCountExactlyWhenAuthorised`](passkey-evidence-model.md#property-removalsCountExactlyWhenAuthorised)).
+- Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it ([`operatorCredentialsNeedInsider`](passkey-evidence-model.md#property-operatorCredentialsNeedInsider)).
+- A verified credential the issuer did not check that no trust anchor passkey approved is a member credential of the approving passkey's own organisation ([`organisationInsiderStaysInOrganisation`](passkey-evidence-model.md#property-organisationInsiderStaysInOrganisation)).
+- No verified credential the issuer did not check rests on a trust anchor passkey ([`trustAnchorInsiderApprovesNothingAlone`](passkey-evidence-model.md#property-trustAnchorInsiderApprovesNothingAlone)).
+
+These limits are closed here, and hold:
+
+- Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey ([`removedOrgAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedOrgAdminApprovesNothingNew)).
+- A passkey retired by a rotation endorses nothing dated after the rotation ([`retiredPasskeyEndorsesNothing`](passkey-evidence-model.md#property-retiredPasskeyEndorsesNothing)).
+- Every verified credential was approved by a passkey active when it really signed ([`approvalsSignedWhileActive`](passkey-evidence-model.md#property-approvalsSignedWhileActive)).
+
+No evidence: these hold, but the module never reaches the situation they are about:
+
+- Once a trust anchor admin has offboarded O1, no verified credential of O1 the issuer did not check was signed by a passkey that still spoke for an admin of O1 ([`offboardedOrganisationApprovesNothingNew`](passkey-evidence-model.md#property-offboardedOrganisationApprovesNothingNew)). The situation, `anOrganisationIsOffboarded`, is never reached.
+
+No move of the operator leaves its box, so none changes what a verifier accepts, and every arrow below is an honest step. Each box lists the moves made in it in its line `operator, no change:`.
+
+- The operator signs credential `c`, approved by a passkey it could use, and the witness logs it (`colludes`).
+- The operator signs a credential without any valid passkey assertion (`forges`).
+- The operator forges an admin credential of O1 for its own passkey and a member credential approved by it (`forgesApprover`).
+- The operator logs an instruction of its own making; nothing else changes (`logsInstruction`).
+- The operator signs a successor of O1's admin credential endorsed by a passkey the credential does not list, and the witness logs it (`logsJunkSuccessor`).
+
+<iframe src="../state-charts/chain-two-admins.svg" title="Two admins of one organisation" loading="lazy" onload="const w = this.contentWindow, b = this.contentDocument.getElementById('box1').getBoundingClientRect(); w.scrollTo(b.left + w.scrollX - (w.innerWidth - b.width) / 2, b.top + w.scrollY - 16)" style="width: 100%; height: 80vh; border: 1px solid #ccc; background: #fff"></iframe>
+
+[open full size](state-charts/chain-two-admins.svg){target=_blank}
+
+<details class="runs" markdown>
+<summary>The shortest runs of chainTwoAdminsOneTick, box by box</summary>
+
+<a id="chain-two-admins-chainTwoAdminsOneTick-anOrganisationIsOnboarded"></a>
+
+- Reached: O1 is onboarded: its organisation credential and its first admin's credential verify (`anOrganisationIsOnboarded`). Scenarios: [S07](passkey-evidence-model.md#s07).
+
+| box 1 START | `onboard` → box 2 |
+| --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active |
+
+<a id="chain-two-admins-chainTwoAdminsOneTick-aMemberIsApproved"></a>
+
+- Reached: A member approved by their organisation's admin verifies (`aMemberIsApproved`). Scenarios: [S08](passkey-evidence-model.md#s08).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 |
+| --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active |
+
+<a id="chain-two-admins-chainTwoAdminsOneTick-aHolderRevokes"></a>
+
+- Reached: A holder revokes their own credential (`aHolderRevokes`).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `revokeBy` → box 11 |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 |
+
+<a id="chain-two-admins-chainTwoAdminsOneTick-aSecondAdminIsSeated"></a>
+
+- Reached: O1's first admin seats a second (`aSecondAdminIsSeated`). Scenarios: [S46](passkey-evidence-model.md#s46).
+
+| box 1 START | `onboard` → box 2 | `seatSecondAdmin` → box 7 |
+| --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: active |
+
+<a id="chain-two-admins-chainTwoAdminsOneTick-aSecondAdminApprovesAMember"></a>
+
+- Reached: The second admin approves a member (`aSecondAdminApprovesAMember`). Scenarios: [S46](passkey-evidence-model.md#s46).
+
+| box 1 START | `onboard` → box 2 | `seatSecondAdmin` → box 7 | `approveMemberBySecondAdmin` → box 12 |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: active<br>member C: active |
+
+<a id="chain-two-admins-chainTwoAdminsOneTick-anAdminRemovesAnotherAdmin"></a>
+
+- Reached: One admin of O1 removes the other (`anAdminRemovesAnotherAdmin`). Scenarios: [S46](passkey-evidence-model.md#s46).
+
+| box 1 START | `onboard` → box 2 | `seatSecondAdmin` → box 7 | `revokeBy` → box 16 |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>removal accepted: E, signed by B0 |
+
+</details>
+
+| The one difference from the design | Control | What carries it in the credential model | What then breaks |
+| --- | --- | --- | --- |
+| [Without: Rule (b): a witnessed removal retires the removed credential](passkey-evidence-model.md#rule-chain-WitnessedRemovals) (design) | `chainTwoAdminsNoRuleBOneTick` | §4.3 step 7 (new): a removal is a `haven:RevokeCredential` instruction the witness logs. An approval, endorsement or instruction through the credential it names, logged after it, is invalid. The instruction names the credential by `credential` (its `jti`) and `entry`. | Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey (`removedOrgAdminApprovesNothingNew`, [shortest run](#chain-two-admins-chainTwoAdminsNoRuleBOneTick-removedOrgAdminApprovesNothingNew))<br>A passkey retired by a rotation endorses nothing dated after the rotation (`retiredPasskeyEndorsesNothing`, [shortest run](#chain-two-admins-chainTwoAdminsNoRuleBOneTick-retiredPasskeyEndorsesNothing))<br>Every verified credential was approved by a passkey active when it really signed (`approvalsSignedWhileActive`, [shortest run](#chain-two-admins-chainTwoAdminsNoRuleBOneTick-approvalsSignedWhileActive))<br>Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force (`approvalsSignedWithAuthority`, [shortest run](#chain-two-admins-chainTwoAdminsNoRuleBOneTick-approvalsSignedWithAuthority))<br>The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder (`removalsCountExactlyWhenAuthorised`, [shortest run](#chain-two-admins-chainTwoAdminsNoRuleBOneTick-removalsCountExactlyWhenAuthorised))<br>Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it (`operatorCredentialsNeedInsider`, [shortest run](#chain-two-admins-chainTwoAdminsNoRuleBOneTick-operatorCredentialsNeedInsider)) |
+
+<details class="runs" markdown>
+<summary>The shortest runs of each control, box by box</summary>
+
+**`chainTwoAdminsNoRuleBOneTick`**, without Rule (b): a witnessed removal retires the removed credential:
+
+<a id="chain-two-admins-chainTwoAdminsNoRuleBOneTick-removedOrgAdminApprovesNothingNew"></a>
+
+- Breaks: Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey ([`removedOrgAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedOrgAdminApprovesNothingNew)). Scenarios: [S26](passkey-evidence-model.md#s26).
+
+| box 1 START | `onboard` → box 2 | `revokeBy` → box 6 | `operatorColludes` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0<br>verifies unchecked: X as admin of O1 with X0, approved by B0, which spoke for nobody<br>BREAKS: approvalsSignedWithAuthority<br>BREAKS: operatorCredentialsNeedInsider |
+
+<a id="chain-two-admins-chainTwoAdminsNoRuleBOneTick-retiredPasskeyEndorsesNothing"></a><a id="chain-two-admins-chainTwoAdminsNoRuleBOneTick-approvalsSignedWhileActive"></a><a id="chain-two-admins-chainTwoAdminsNoRuleBOneTick-approvalsSignedWithAuthority"></a><a id="chain-two-admins-chainTwoAdminsNoRuleBOneTick-operatorCredentialsNeedInsider"></a>
+
+- Breaks: A passkey retired by a rotation endorses nothing dated after the rotation ([`retiredPasskeyEndorsesNothing`](passkey-evidence-model.md#property-retiredPasskeyEndorsesNothing)). Scenarios: [S25](passkey-evidence-model.md#s25).
+- Breaks: Every verified credential was approved by a passkey active when it really signed ([`approvalsSignedWhileActive`](passkey-evidence-model.md#property-approvalsSignedWhileActive)). Scenarios: [S22](passkey-evidence-model.md#s22).
+- Breaks: Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force ([`approvalsSignedWithAuthority`](passkey-evidence-model.md#property-approvalsSignedWithAuthority)). Scenarios: [S43](passkey-evidence-model.md#s43).
+- Breaks: Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it ([`operatorCredentialsNeedInsider`](passkey-evidence-model.md#property-operatorCredentialsNeedInsider)). Scenarios: [S17](passkey-evidence-model.md#s17).
+
+| box 1 START | `onboard` → box 2 | `revokeBy` → box 6 | `operatorColludes` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0<br>verifies unchecked: B as admin of O1 with X0, approved by B0, which spoke for nobody<br>BREAKS: approvalsSignedWithAuthority<br>BREAKS: operatorCredentialsNeedInsider |
+
+<a id="chain-two-admins-chainTwoAdminsNoRuleBOneTick-removalsCountExactlyWhenAuthorised"></a>
+
+- Breaks: The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder ([`removalsCountExactlyWhenAuthorised`](passkey-evidence-model.md#property-removalsCountExactlyWhenAuthorised)). Scenarios: [S44](passkey-evidence-model.md#s44).
+
+| box 1 START | `onboard` → box 2 | `revokeBy` → box 6 | `operatorLogsInstruction` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0<br>removal accepted: B, signed by B0<br>BREAKS: removalsCountExactlyWhenAuthorised |
+
+</details>
+
+<details class="runs" markdown>
+<summary>What the design shows, and the shortest run to it</summary>
+
+| What is reached | Observation | Shortest run | Ends in box |
+| --- | --- | --- | --- |
+| O1 is onboarded: its organisation credential and its first admin's credential verify | `anOrganisationIsOnboarded` | `onboard` ([shortest run](#chain-two-admins-chainTwoAdminsOneTick-anOrganisationIsOnboarded)) | 2 |
+| A member approved by their organisation's admin verifies | `aMemberIsApproved` | `onboard`, `approveMember` ([shortest run](#chain-two-admins-chainTwoAdminsOneTick-aMemberIsApproved)) | 4 |
+| A holder revokes their own credential | `aHolderRevokes` | `onboard`, `approveMember`, `revokeBy` ([shortest run](#chain-two-admins-chainTwoAdminsOneTick-aHolderRevokes)) | 11 |
+| O1's first admin seats a second | `aSecondAdminIsSeated` | `onboard`, `seatSecondAdmin` ([shortest run](#chain-two-admins-chainTwoAdminsOneTick-aSecondAdminIsSeated)) | 7 |
+| The second admin approves a member | `aSecondAdminApprovesAMember` | `onboard`, `seatSecondAdmin`, `approveMemberBySecondAdmin` ([shortest run](#chain-two-admins-chainTwoAdminsOneTick-aSecondAdminApprovesAMember)) | 12 |
+| One admin of O1 removes the other | `anAdminRemovesAnotherAdmin` | `onboard`, `seatSecondAdmin`, `revokeBy` ([shortest run](#chain-two-admins-chainTwoAdminsOneTick-anAdminRemovesAnotherAdmin)) | 16 |
+
+Several runs end in the same box: a box hides the clock and the length of the log.
+
+</details>
+
+<details class="runs" markdown>
+<summary>The 54 boxes as text</summary>
+
+| Box | What it shows | Operator moves that change nothing here |
+| --- | --- | --- |
+| 1 | trust anchor admin A: active<br>organisation O1: none | `operatorForges`, `operatorForgesApprover` |
+| 2 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 3 | trust anchor admin A: removed<br>organisation O1: none | `operatorColludes`, `operatorForges`, `operatorForgesApprover` |
+| 4 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 5 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 6 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 7 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: active | `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 8 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: active | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 9 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>member C: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 10 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 11 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 12 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: active<br>member C: active | `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 13 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>admin E: active | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 14 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 15 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 16 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 17 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>removal accepted: B, signed by E0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 18 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 19 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 20 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>admin E: active<br>member C: active | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 21 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>member C: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 22 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>member C: removed<br>removal accepted: B, signed by A0<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 23 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>member C: removed<br>removal accepted: B, signed by A0<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 24 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: active<br>member C: removed<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 25 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: active<br>member C: removed<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 26 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 27 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>member C: active<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 28 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: active<br>removal accepted: B, signed by E0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 29 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 30 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>removal accepted: B, signed by E0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 31 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 32 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: removed<br>removal accepted: B, signed by A0<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 33 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>admin E: active<br>member C: removed<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 34 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>admin E: active<br>member C: removed<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 35 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>member C: active<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 36 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: active<br>removal accepted: B, signed by E0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 37 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>member C: removed<br>removal accepted: B, signed by A0<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 38 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>member C: removed<br>removal accepted: B, signed by A0<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 39 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: removed<br>removal accepted: B, signed by A0<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 40 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>member C: removed<br>removal accepted: C, signed by B0<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 41 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: removed<br>removal accepted: B, signed by E0<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 42 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: removed<br>removal accepted: B, signed by A0<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 43 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>member C: removed<br>removal accepted: C, signed by C0<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 44 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: removed<br>removal accepted: B, signed by E0<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 45 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 46 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>admin E: removed<br>member C: active<br>removal accepted: B, signed by A0<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 47 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: removed<br>removal accepted: B, signed by A0<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 48 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>member C: removed<br>removal accepted: C, signed by B0<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 49 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: removed<br>removal accepted: B, signed by E0<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 50 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>admin E: removed<br>member C: removed<br>removal accepted: C, signed by C0<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 51 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: removed<br>removal accepted: B, signed by E0<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 52 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: removed<br>removal accepted: B, signed by A0<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 53 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: active<br>member C: removed<br>removal accepted: B, signed by A0<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 54 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>admin E: removed<br>member C: active<br>removal accepted: B, signed by A0<br>removal accepted: E, signed by B0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+
+</details>
 <!-- mves:end chart-chain-two-admins -->
 
 ## Offboarding an organisation
@@ -2317,11 +2527,238 @@ Several runs end in the same box: a box hides the clock and the length of the lo
 ## One passkey that signs what the operator shows it
 
 <!-- mves:begin chart-chain-insiders -->
+**What to look at.** There are no orange arrows: no move of the operator changes what a verifier accepts. A dashed red arrow is a step only a control takes. **What it means.** In the design, 12 guarantees hold in every state. In 3 of the 4 recorded controls the one difference breaks a guarantee that holds in the design.
+
 The design without an insider, and with one: an admin of O1, an admin of another organisation, a member of O1, a trust anchor admin. An insider is misled by the approval screen or a batch, robbed, or disloyal. Drawn with the clock cut to one tick (`MaxTime` 1): at their own bounds these modules do not finish within the run limit.
 
-Scenarios this chart draws: [S17](passkey-evidence-model.md#s17), [S49](passkey-evidence-model.md#s49), [S53](passkey-evidence-model.md#s53).
+Scenarios drawn here: [S17](passkey-evidence-model.md#s17), [S49](passkey-evidence-model.md#s49), [S53](passkey-evidence-model.md#s53).
 
-No chart: there is no recorded check of this model text for `chainInsiderOtherOrganisationOneTick`, `chainInsiderMemberOneTick`.
+No insider: no passkey signs what the operator shows it.
+
+Module `chainInsiderNoneOneTick` has 180662 reachable states and 180903 transitions, and every property is checked in each state. The chart draws them as 14 boxes and 16 arrows.
+
+In every one of these states these 12 guarantees hold:
+
+- Every member credential that verifies carries a real passkey assertion by someone other than the operator ([`noMemberWithoutOrgAdminPasskey`](passkey-evidence-model.md#property-noMemberWithoutOrgAdminPasskey)).
+- Every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone ([`noOrganisationWithoutTrustAnchorPasskey`](passkey-evidence-model.md#property-noOrganisationWithoutTrustAnchorPasskey)).
+- Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat` ([`trustAnchorAuthorityNeedsActiveAdmin`](passkey-evidence-model.md#property-trustAnchorAuthorityNeedsActiveAdmin)).
+- A verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti` ([`endorsementChangesOnlyKeysAndStatus`](passkey-evidence-model.md#property-endorsementChangesOnlyKeysAndStatus)).
+- An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer ([`instructionNeedsAuthority`](passkey-evidence-model.md#property-instructionNeedsAuthority)).
+- Every credential the honest issuer signed through an approver credential that verifies, verifies itself ([`issuerSignedCredentialsVerify`](passkey-evidence-model.md#property-issuerSignedCredentialsVerify)).
+- Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force ([`approvalsSignedWithAuthority`](passkey-evidence-model.md#property-approvalsSignedWithAuthority)).
+- Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying ([`everyIssuerCheckedCredentialVerifies`](passkey-evidence-model.md#property-everyIssuerCheckedCredentialVerifies)).
+- The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder ([`removalsCountExactlyWhenAuthorised`](passkey-evidence-model.md#property-removalsCountExactlyWhenAuthorised)).
+- Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it ([`operatorCredentialsNeedInsider`](passkey-evidence-model.md#property-operatorCredentialsNeedInsider)).
+- A verified credential the issuer did not check that no trust anchor passkey approved is a member credential of the approving passkey's own organisation ([`organisationInsiderStaysInOrganisation`](passkey-evidence-model.md#property-organisationInsiderStaysInOrganisation)).
+- No verified credential the issuer did not check rests on a trust anchor passkey ([`trustAnchorInsiderApprovesNothingAlone`](passkey-evidence-model.md#property-trustAnchorInsiderApprovesNothingAlone)).
+
+These limits are closed here, and hold:
+
+- Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey ([`removedOrgAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedOrgAdminApprovesNothingNew)).
+- A passkey retired by a rotation endorses nothing dated after the rotation ([`retiredPasskeyEndorsesNothing`](passkey-evidence-model.md#property-retiredPasskeyEndorsesNothing)).
+- Every verified credential was approved by a passkey active when it really signed ([`approvalsSignedWhileActive`](passkey-evidence-model.md#property-approvalsSignedWhileActive)).
+
+No evidence: these hold, but the module never reaches the situation they are about:
+
+- Once a trust anchor admin has offboarded O1, no verified credential of O1 the issuer did not check was signed by a passkey that still spoke for an admin of O1 ([`offboardedOrganisationApprovesNothingNew`](passkey-evidence-model.md#property-offboardedOrganisationApprovesNothingNew)). The situation, `anOrganisationIsOffboarded`, is never reached.
+
+No move of the operator leaves its box, so none changes what a verifier accepts, and every arrow below is an honest step. Each box lists the moves made in it in its line `operator, no change:`.
+
+- The operator signs credential `c`, approved by a passkey it could use, and the witness logs it (`colludes`).
+- The operator signs a credential without any valid passkey assertion (`forges`).
+- The operator forges an admin credential of O1 for its own passkey and a member credential approved by it (`forgesApprover`).
+- The operator logs an instruction of its own making; nothing else changes (`logsInstruction`).
+- The operator signs a successor of O1's admin credential endorsed by a passkey the credential does not list, and the witness logs it (`logsJunkSuccessor`).
+
+<iframe src="../state-charts/chain-insiders.svg" title="One passkey that signs what the operator shows it" loading="lazy" onload="const w = this.contentWindow, b = this.contentDocument.getElementById('box1').getBoundingClientRect(); w.scrollTo(b.left + w.scrollX - (w.innerWidth - b.width) / 2, b.top + w.scrollY - 16)" style="width: 100%; height: 80vh; border: 1px solid #ccc; background: #fff"></iframe>
+
+[open full size](state-charts/chain-insiders.svg){target=_blank}
+
+<details class="runs" markdown>
+<summary>The shortest runs of chainInsiderNoneOneTick, box by box</summary>
+
+<a id="chain-insiders-chainInsiderNoneOneTick-anOrganisationIsOnboarded"></a>
+
+- Reached: O1 is onboarded: its organisation credential and its first admin's credential verify (`anOrganisationIsOnboarded`). Scenarios: [S07](passkey-evidence-model.md#s07).
+
+| box 1 START | `onboard` → box 2 |
+| --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active |
+
+<a id="chain-insiders-chainInsiderNoneOneTick-aMemberIsApproved"></a>
+
+- Reached: A member approved by their organisation's admin verifies (`aMemberIsApproved`). Scenarios: [S08](passkey-evidence-model.md#s08).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 |
+| --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active |
+
+<a id="chain-insiders-chainInsiderNoneOneTick-aHolderRevokes"></a>
+
+- Reached: A holder revokes their own credential (`aHolderRevokes`).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `revokeBy` → box 10 |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 |
+
+</details>
+
+| The one difference from the design | Control | What carries it in the credential model | What then breaks |
+| --- | --- | --- | --- |
+| With: The passkeys of current role holders that sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(B0) instead of Set() | `chainInsiderOrgAdminOneTick` |  | Every member credential that verifies carries a real passkey assertion by someone other than the operator (`noMemberWithoutOrgAdminPasskey`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-noMemberWithoutOrgAdminPasskey))<br>Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey (`removedOrgAdminApprovesNothingNew`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-removedOrgAdminApprovesNothingNew))<br>A passkey retired by a rotation endorses nothing dated after the rotation (`retiredPasskeyEndorsesNothing`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-retiredPasskeyEndorsesNothing))<br>Every verified credential was approved by a passkey active when it really signed (`approvalsSignedWhileActive`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-approvalsSignedWhileActive))<br>Every credential the honest issuer signed through an approver credential that verifies, verifies itself (`issuerSignedCredentialsVerify`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-issuerSignedCredentialsVerify))<br>Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force (`approvalsSignedWithAuthority`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-approvalsSignedWithAuthority))<br>Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying (`everyIssuerCheckedCredentialVerifies`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-everyIssuerCheckedCredentialVerifies))<br>The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder (`removalsCountExactlyWhenAuthorised`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-removalsCountExactlyWhenAuthorised))<br>Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it (`operatorCredentialsNeedInsider`, [shortest run](#chain-insiders-chainInsiderOrgAdminOneTick-operatorCredentialsNeedInsider)) |
+| With: The passkeys of current role holders that sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(D0) instead of Set() | `chainInsiderOtherOrganisationOneTick` |  | nothing |
+| With: The passkeys of current role holders that sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(C0) instead of Set() | `chainInsiderMemberOneTick` |  | A passkey retired by a rotation endorses nothing dated after the rotation (`retiredPasskeyEndorsesNothing`, [shortest run](#chain-insiders-chainInsiderMemberOneTick-retiredPasskeyEndorsesNothing))<br>Every verified credential was approved by a passkey active when it really signed (`approvalsSignedWhileActive`, [shortest run](#chain-insiders-chainInsiderMemberOneTick-approvalsSignedWhileActive))<br>The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder (`removalsCountExactlyWhenAuthorised`, [shortest run](#chain-insiders-chainInsiderMemberOneTick-removalsCountExactlyWhenAuthorised)) |
+| With: The passkeys of current role holders that sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(A0) instead of Set() | `chainInsiderTrustAnchorOneTick` |  | Every member credential that verifies carries a real passkey assertion by someone other than the operator (`noMemberWithoutOrgAdminPasskey`, [shortest run](#chain-insiders-chainInsiderTrustAnchorOneTick-noMemberWithoutOrgAdminPasskey))<br>Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat` (`trustAnchorAuthorityNeedsActiveAdmin`, [shortest run](#chain-insiders-chainInsiderTrustAnchorOneTick-trustAnchorAuthorityNeedsActiveAdmin))<br>Every verified credential was approved by a passkey active when it really signed (`approvalsSignedWhileActive`, [shortest run](#chain-insiders-chainInsiderTrustAnchorOneTick-approvalsSignedWhileActive))<br>Every credential the honest issuer signed through an approver credential that verifies, verifies itself (`issuerSignedCredentialsVerify`, [shortest run](#chain-insiders-chainInsiderTrustAnchorOneTick-issuerSignedCredentialsVerify))<br>Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying (`everyIssuerCheckedCredentialVerifies`, [shortest run](#chain-insiders-chainInsiderTrustAnchorOneTick-everyIssuerCheckedCredentialVerifies))<br>No verified credential the issuer did not check rests on a trust anchor passkey (`trustAnchorInsiderApprovesNothingAlone`, [shortest run](#chain-insiders-chainInsiderTrustAnchorOneTick-trustAnchorInsiderApprovesNothingAlone)) |
+
+<details class="runs" markdown>
+<summary>The shortest runs of each control, box by box</summary>
+
+**`chainInsiderOrgAdminOneTick`**, with The passkeys of current role holders that sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(B0) instead of Set():
+
+<a id="chain-insiders-chainInsiderOrgAdminOneTick-noMemberWithoutOrgAdminPasskey"></a>
+
+- Breaks: Every member credential that verifies carries a real passkey assertion by someone other than the operator ([`noMemberWithoutOrgAdminPasskey`](passkey-evidence-model.md#property-noMemberWithoutOrgAdminPasskey)). Scenarios: [S17](passkey-evidence-model.md#s17).
+
+| box 1 START | `onboard` → box 2 | `operatorColludes` → only this control | `operatorColludes` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>verifies unchecked: X as admin of O1 with X0, approved by B0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>verifies unchecked: X as admin of O1 with X0, approved by B0<br>verifies unchecked: Y as member of O1 with X0, approved by X0, which spoke for nobody<br>BREAKS: noMemberWithoutOrgAdminPasskey |
+
+<a id="chain-insiders-chainInsiderOrgAdminOneTick-removedOrgAdminApprovesNothingNew"></a>
+
+- Breaks: Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey ([`removedOrgAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedOrgAdminApprovesNothingNew)). Scenarios: [S26](passkey-evidence-model.md#s26).
+
+| box 1 START | `onboard` → box 2 | `operatorColludes` → only this control | `revokeBy` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>verifies unchecked: X as admin of O1 with X0, approved by B0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0<br>verifies unchecked: X as admin of O1 with X0, approved by B0 |
+
+<a id="chain-insiders-chainInsiderOrgAdminOneTick-retiredPasskeyEndorsesNothing"></a><a id="chain-insiders-chainInsiderOrgAdminOneTick-approvalsSignedWhileActive"></a>
+
+- Breaks: A passkey retired by a rotation endorses nothing dated after the rotation ([`retiredPasskeyEndorsesNothing`](passkey-evidence-model.md#property-retiredPasskeyEndorsesNothing)). Scenarios: [S25](passkey-evidence-model.md#s25).
+- Breaks: Every verified credential was approved by a passkey active when it really signed ([`approvalsSignedWhileActive`](passkey-evidence-model.md#property-approvalsSignedWhileActive)). Scenarios: [S22](passkey-evidence-model.md#s22).
+
+| box 1 START | `onboard` → box 2 | `operatorColludes` → only this control | `revokeBy` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>verifies unchecked: B as admin of O1 with X0, approved by B0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0<br>verifies unchecked: B as admin of O1 with X0, approved by B0 |
+
+<a id="chain-insiders-chainInsiderOrgAdminOneTick-issuerSignedCredentialsVerify"></a><a id="chain-insiders-chainInsiderOrgAdminOneTick-everyIssuerCheckedCredentialVerifies"></a>
+
+- Breaks: Every credential the honest issuer signed through an approver credential that verifies, verifies itself ([`issuerSignedCredentialsVerify`](passkey-evidence-model.md#property-issuerSignedCredentialsVerify)). Scenarios: [S29](passkey-evidence-model.md#s29).
+- Breaks: Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying ([`everyIssuerCheckedCredentialVerifies`](passkey-evidence-model.md#property-everyIssuerCheckedCredentialVerifies)). Scenarios: [S44](passkey-evidence-model.md#s44).
+
+| box 1 START | `onboard` → box 2 | `operatorColludes` → only this control | `approveMember` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>verifies unchecked: B as admin of O1 with X0, approved by B0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: B as admin of O1 with X0, approved by B0<br>BREAKS: everyIssuerCheckedCredentialVerifies |
+
+<a id="chain-insiders-chainInsiderOrgAdminOneTick-approvalsSignedWithAuthority"></a><a id="chain-insiders-chainInsiderOrgAdminOneTick-operatorCredentialsNeedInsider"></a>
+
+- Breaks: Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force ([`approvalsSignedWithAuthority`](passkey-evidence-model.md#property-approvalsSignedWithAuthority)). Scenarios: [S43](passkey-evidence-model.md#s43).
+- Breaks: Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it ([`operatorCredentialsNeedInsider`](passkey-evidence-model.md#property-operatorCredentialsNeedInsider)). Scenarios: [S17](passkey-evidence-model.md#s17), [S49](passkey-evidence-model.md#s49).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `operatorColludes` → only this control | `revokeBy` → only this control | `operatorColludes` → only this control |
+| --- | --- | --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: B as admin of O1 with X0, approved by B0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>verifies unchecked: B as admin of O1 with X0, approved by B0<br>BREAKS: removalsCountExactlyWhenAuthorised | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>verifies unchecked: B as admin of O1 with X0, approved by B0<br>verifies unchecked: C as member of O1 with X0, approved by C0, which spoke for nobody<br>BREAKS: approvalsSignedWithAuthority<br>BREAKS: operatorCredentialsNeedInsider<br>BREAKS: removalsCountExactlyWhenAuthorised |
+
+<a id="chain-insiders-chainInsiderOrgAdminOneTick-removalsCountExactlyWhenAuthorised"></a>
+
+- Breaks: The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder ([`removalsCountExactlyWhenAuthorised`](passkey-evidence-model.md#property-removalsCountExactlyWhenAuthorised)). Scenarios: [S44](passkey-evidence-model.md#s44).
+
+| box 1 START | `onboard` → box 2 | `operatorColludes` → only this control | `operatorLogsInstruction` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>verifies unchecked: B as admin of O1 with X0, approved by B0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>verifies unchecked: B as admin of O1 with X0, approved by B0<br>BREAKS: removalsCountExactlyWhenAuthorised |
+
+**`chainInsiderOtherOrganisationOneTick`**, with The passkeys of current role holders that sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(D0) instead of Set(): nothing breaks.
+
+**`chainInsiderMemberOneTick`**, with The passkeys of current role holders that sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(C0) instead of Set():
+
+<a id="chain-insiders-chainInsiderMemberOneTick-retiredPasskeyEndorsesNothing"></a><a id="chain-insiders-chainInsiderMemberOneTick-approvalsSignedWhileActive"></a>
+
+- Breaks: A passkey retired by a rotation endorses nothing dated after the rotation ([`retiredPasskeyEndorsesNothing`](passkey-evidence-model.md#property-retiredPasskeyEndorsesNothing)). Scenarios: [S25](passkey-evidence-model.md#s25).
+- Breaks: Every verified credential was approved by a passkey active when it really signed ([`approvalsSignedWhileActive`](passkey-evidence-model.md#property-approvalsSignedWhileActive)). Scenarios: [S22](passkey-evidence-model.md#s22).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `operatorColludes` → only this control | `revokeBy` → only this control |
+| --- | --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: C as member of O1 with X0, approved by C0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0<br>verifies unchecked: C as member of O1 with X0, approved by C0 |
+
+<a id="chain-insiders-chainInsiderMemberOneTick-removalsCountExactlyWhenAuthorised"></a>
+
+- Breaks: The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder ([`removalsCountExactlyWhenAuthorised`](passkey-evidence-model.md#property-removalsCountExactlyWhenAuthorised)). Scenarios: [S44](passkey-evidence-model.md#s44), [S50](passkey-evidence-model.md#s50).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `operatorColludes` → only this control | `revokeBy` → only this control |
+| --- | --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: C as member of O1 with X0, approved by C0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>verifies unchecked: C as member of O1 with X0, approved by C0<br>BREAKS: removalsCountExactlyWhenAuthorised |
+
+**`chainInsiderTrustAnchorOneTick`**, with The passkeys of current role holders that sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(A0) instead of Set():
+
+<a id="chain-insiders-chainInsiderTrustAnchorOneTick-noMemberWithoutOrgAdminPasskey"></a>
+
+- Breaks: Every member credential that verifies carries a real passkey assertion by someone other than the operator ([`noMemberWithoutOrgAdminPasskey`](passkey-evidence-model.md#property-noMemberWithoutOrgAdminPasskey)). Scenarios: [S17](passkey-evidence-model.md#s17).
+
+| box 1 START | `operatorColludes` → only this control | `operatorColludes` → only this control |
+| --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: none<br>verifies unchecked: X as admin of O1 with X0, approved by A0<br>BREAKS: trustAnchorInsiderApprovesNothingAlone | trust anchor admin A: active<br>organisation O1: none<br>verifies unchecked: X as admin of O1 with X0, approved by A0<br>verifies unchecked: Y as member of O1 with X0, approved by X0, which spoke for nobody<br>BREAKS: noMemberWithoutOrgAdminPasskey<br>BREAKS: trustAnchorInsiderApprovesNothingAlone |
+
+<a id="chain-insiders-chainInsiderTrustAnchorOneTick-trustAnchorAuthorityNeedsActiveAdmin"></a><a id="chain-insiders-chainInsiderTrustAnchorOneTick-approvalsSignedWhileActive"></a>
+
+- Breaks: Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat` ([`trustAnchorAuthorityNeedsActiveAdmin`](passkey-evidence-model.md#property-trustAnchorAuthorityNeedsActiveAdmin)). Scenarios: [S23](passkey-evidence-model.md#s23).
+- Breaks: Every verified credential was approved by a passkey active when it really signed ([`approvalsSignedWhileActive`](passkey-evidence-model.md#property-approvalsSignedWhileActive)). Scenarios: [S22](passkey-evidence-model.md#s22).
+
+| box 1 START | `operatorColludes` → only this control | `removeTrustAnchorAdmin` → only this control |
+| --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: none<br>verifies unchecked: X as admin of O1 with X0, approved by A0<br>BREAKS: trustAnchorInsiderApprovesNothingAlone | trust anchor admin A: removed<br>organisation O1: none<br>verifies unchecked: X as admin of O1 with X0, approved by A0<br>BREAKS: trustAnchorInsiderApprovesNothingAlone |
+
+<a id="chain-insiders-chainInsiderTrustAnchorOneTick-issuerSignedCredentialsVerify"></a><a id="chain-insiders-chainInsiderTrustAnchorOneTick-everyIssuerCheckedCredentialVerifies"></a>
+
+- Breaks: Every credential the honest issuer signed through an approver credential that verifies, verifies itself ([`issuerSignedCredentialsVerify`](passkey-evidence-model.md#property-issuerSignedCredentialsVerify)). Scenarios: [S29](passkey-evidence-model.md#s29).
+- Breaks: Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying ([`everyIssuerCheckedCredentialVerifies`](passkey-evidence-model.md#property-everyIssuerCheckedCredentialVerifies)). Scenarios: [S44](passkey-evidence-model.md#s44).
+
+| box 1 START | `onboard` → box 2 | `operatorLogsInstruction` → only this control | `approveMember` → only this control |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>removal accepted: B, signed by A0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>removal accepted: B, signed by A0<br>BREAKS: everyIssuerCheckedCredentialVerifies |
+
+<a id="chain-insiders-chainInsiderTrustAnchorOneTick-trustAnchorInsiderApprovesNothingAlone"></a>
+
+- Breaks: No verified credential the issuer did not check rests on a trust anchor passkey ([`trustAnchorInsiderApprovesNothingAlone`](passkey-evidence-model.md#property-trustAnchorInsiderApprovesNothingAlone)). Scenarios: [S51](passkey-evidence-model.md#s51).
+
+| box 1 START | `operatorColludes` → only this control |
+| --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: none<br>verifies unchecked: X as admin of O1 with X0, approved by A0<br>BREAKS: trustAnchorInsiderApprovesNothingAlone |
+
+</details>
+
+<details class="runs" markdown>
+<summary>What the design shows, and the shortest run to it</summary>
+
+| What is reached | Observation | Shortest run | Ends in box |
+| --- | --- | --- | --- |
+| O1 is onboarded: its organisation credential and its first admin's credential verify | `anOrganisationIsOnboarded` | `onboard` ([shortest run](#chain-insiders-chainInsiderNoneOneTick-anOrganisationIsOnboarded)) | 2 |
+| A member approved by their organisation's admin verifies | `aMemberIsApproved` | `onboard`, `approveMember` ([shortest run](#chain-insiders-chainInsiderNoneOneTick-aMemberIsApproved)) | 4 |
+| A holder revokes their own credential | `aHolderRevokes` | `onboard`, `approveMember`, `revokeBy` ([shortest run](#chain-insiders-chainInsiderNoneOneTick-aHolderRevokes)) | 10 |
+
+Several runs end in the same box: a box hides the clock and the length of the log.
+
+</details>
+
+<details class="runs" markdown>
+<summary>The 14 boxes as text</summary>
+
+| Box | What it shows | Operator moves that change nothing here |
+| --- | --- | --- |
+| 1 | trust anchor admin A: active<br>organisation O1: none | `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction` |
+| 2 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 3 | trust anchor admin A: removed<br>organisation O1: none | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction` |
+| 4 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 5 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 6 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 7 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: active | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 8 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 9 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>member C: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 10 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 11 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 12 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 13 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 14 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>member C: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+
+</details>
 <!-- mves:end chart-chain-insiders -->
 
 ## An insider among the trust anchor admins, with two approvals needed
@@ -2482,11 +2919,175 @@ Several runs end in the same box: a box hides the clock and the length of the lo
 ## A member who signs what the operator shows them
 
 <!-- mves:begin chart-chain-insider-member -->
+**What to look at.** Follow the orange arrows, the operator's moves. A red box is a state where a guarantee breaks. A purple box is a state where a limit the design admits is reached. A dashed red arrow is a step only a control takes. **What it means.** In the design, 11 guarantees hold in every state, 1 breaks, and the model reaches 2 limits the design admits. In 1 of the 1 recorded controls the one difference breaks a guarantee that holds in the design.
+
 Member C's passkey signs a revocation instruction for a forged credential that names C as its holder. Drawn with the clock cut to one tick (`MaxTime` 1): at their own bounds these modules do not finish within the run limit.
 
-Scenarios this chart draws: [S50](passkey-evidence-model.md#s50).
+Scenarios drawn here: [S50](passkey-evidence-model.md#s50).
 
-No chart: there is no recorded check of this model text for `chainInsiderMemberOneTick`, `chainInsiderMemberNoTargetCheckOneTick`.
+Insider passkey: C0. It signs what the operator shows it.
+
+Module `chainInsiderMemberOneTick` has 219069 reachable states and 219310 transitions, and every property is checked in each state. The chart draws them as 28 boxes and 40 arrows.
+
+In every one of these states these 11 guarantees hold:
+
+- Every member credential that verifies carries a real passkey assertion by someone other than the operator ([`noMemberWithoutOrgAdminPasskey`](passkey-evidence-model.md#property-noMemberWithoutOrgAdminPasskey)).
+- Every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone ([`noOrganisationWithoutTrustAnchorPasskey`](passkey-evidence-model.md#property-noOrganisationWithoutTrustAnchorPasskey)).
+- Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat` ([`trustAnchorAuthorityNeedsActiveAdmin`](passkey-evidence-model.md#property-trustAnchorAuthorityNeedsActiveAdmin)).
+- A verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti` ([`endorsementChangesOnlyKeysAndStatus`](passkey-evidence-model.md#property-endorsementChangesOnlyKeysAndStatus)).
+- An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer ([`instructionNeedsAuthority`](passkey-evidence-model.md#property-instructionNeedsAuthority)).
+- Every credential the honest issuer signed through an approver credential that verifies, verifies itself ([`issuerSignedCredentialsVerify`](passkey-evidence-model.md#property-issuerSignedCredentialsVerify)).
+- Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force ([`approvalsSignedWithAuthority`](passkey-evidence-model.md#property-approvalsSignedWithAuthority)).
+- Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying ([`everyIssuerCheckedCredentialVerifies`](passkey-evidence-model.md#property-everyIssuerCheckedCredentialVerifies)).
+- Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it ([`operatorCredentialsNeedInsider`](passkey-evidence-model.md#property-operatorCredentialsNeedInsider)).
+- A verified credential the issuer did not check that no trust anchor passkey approved is a member credential of the approving passkey's own organisation ([`organisationInsiderStaysInOrganisation`](passkey-evidence-model.md#property-organisationInsiderStaysInOrganisation)).
+- No verified credential the issuer did not check rests on a trust anchor passkey ([`trustAnchorInsiderApprovesNothingAlone`](passkey-evidence-model.md#property-trustAnchorInsiderApprovesNothingAlone)).
+
+These limits are closed here, and hold:
+
+- Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey ([`removedOrgAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedOrgAdminApprovesNothingNew)).
+
+The design admits these limits, and the model reaches each:
+
+- A passkey retired by a rotation endorses nothing dated after the rotation ([`retiredPasskeyEndorsesNothing`](passkey-evidence-model.md#property-retiredPasskeyEndorsesNothing)): [shortest run](#chain-insider-member-chainInsiderMemberOneTick-retiredPasskeyEndorsesNothing).
+- Every verified credential was approved by a passkey active when it really signed ([`approvalsSignedWhileActive`](passkey-evidence-model.md#property-approvalsSignedWhileActive)): [shortest run](#chain-insider-member-chainInsiderMemberOneTick-approvalsSignedWhileActive).
+
+These guarantees break:
+
+- The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder ([`removalsCountExactlyWhenAuthorised`](passkey-evidence-model.md#property-removalsCountExactlyWhenAuthorised)): [shortest run](#chain-insider-member-chainInsiderMemberOneTick-removalsCountExactlyWhenAuthorised).
+
+No evidence: these hold, but the module never reaches the situation they are about:
+
+- Once a trust anchor admin has offboarded O1, no verified credential of O1 the issuer did not check was signed by a passkey that still spoke for an admin of O1 ([`offboardedOrganisationApprovesNothingNew`](passkey-evidence-model.md#property-offboardedOrganisationApprovesNothingNew)). The situation, `anOrganisationIsOffboarded`, is never reached.
+
+<iframe src="../state-charts/chain-insider-member.svg" title="A member who signs what the operator shows them" loading="lazy" onload="const w = this.contentWindow, b = this.contentDocument.getElementById('box1').getBoundingClientRect(); w.scrollTo(b.left + w.scrollX - (w.innerWidth - b.width) / 2, b.top + w.scrollY - 16)" style="width: 100%; height: 80vh; border: 1px solid #ccc; background: #fff"></iframe>
+
+[open full size](state-charts/chain-insider-member.svg){target=_blank}
+
+<details class="runs" markdown>
+<summary>The shortest runs of chainInsiderMemberOneTick, box by box</summary>
+
+<a id="chain-insider-member-chainInsiderMemberOneTick-retiredPasskeyEndorsesNothing"></a><a id="chain-insider-member-chainInsiderMemberOneTick-approvalsSignedWhileActive"></a>
+
+- A limit the design admits: A passkey retired by a rotation endorses nothing dated after the rotation ([`retiredPasskeyEndorsesNothing`](passkey-evidence-model.md#property-retiredPasskeyEndorsesNothing)). Scenarios: [S25](passkey-evidence-model.md#s25).
+- A limit the design admits: Every verified credential was approved by a passkey active when it really signed ([`approvalsSignedWhileActive`](passkey-evidence-model.md#property-approvalsSignedWhileActive)). Scenarios: [S22](passkey-evidence-model.md#s22).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `operatorColludes` → box 7 | `revokeBy` → box 18 |
+| --- | --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: C as member of O1 with X0, approved by C0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0<br>verifies unchecked: C as member of O1 with X0, approved by C0 |
+
+<a id="chain-insider-member-chainInsiderMemberOneTick-removalsCountExactlyWhenAuthorised"></a>
+
+- Breaks: The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder ([`removalsCountExactlyWhenAuthorised`](passkey-evidence-model.md#property-removalsCountExactlyWhenAuthorised)). Scenarios: [S44](passkey-evidence-model.md#s44), [S50](passkey-evidence-model.md#s50).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `operatorColludes` → box 7 | `revokeBy` → box 19 |
+| --- | --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: C as member of O1 with X0, approved by C0 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>verifies unchecked: C as member of O1 with X0, approved by C0<br>BREAKS: removalsCountExactlyWhenAuthorised |
+
+<a id="chain-insider-member-chainInsiderMemberOneTick-anOrganisationIsOnboarded"></a>
+
+- Reached: O1 is onboarded: its organisation credential and its first admin's credential verify (`anOrganisationIsOnboarded`). Scenarios: [S07](passkey-evidence-model.md#s07).
+
+| box 1 START | `onboard` → box 2 |
+| --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active |
+
+<a id="chain-insider-member-chainInsiderMemberOneTick-aMemberIsApproved"></a>
+
+- Reached: A member approved by their organisation's admin verifies (`aMemberIsApproved`). Scenarios: [S08](passkey-evidence-model.md#s08).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 |
+| --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active |
+
+<a id="chain-insider-member-chainInsiderMemberOneTick-aHolderRevokes"></a><a id="chain-insider-member-chainInsiderMemberOneTick-theInsiderRevokesTheirOwnCredential"></a>
+
+- Reached: A holder revokes their own credential (`aHolderRevokes`).
+- Reached: The insider's passkey revokes the insider's own credential (`theInsiderRevokesTheirOwnCredential`). Scenarios: [S50](passkey-evidence-model.md#s50).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `revokeBy` → box 13 |
+| --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 |
+
+<a id="chain-insider-member-chainInsiderMemberOneTick-aForgedCopyIsShown"></a>
+
+- Reached: The insider's passkey signs a removal that shows a forged copy (`aForgedCopyIsShown`). Scenarios: [S50](passkey-evidence-model.md#s50).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `operatorForges` → box 4 | `operatorLogsInstruction` → box 4 |
+| --- | --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | unchanged | unchanged |
+
+</details>
+
+| The one difference from the design | Control | What carries it in the credential model | What then breaks |
+| --- | --- | --- | --- |
+| [Without: A revocation instruction needs an authorised signer and a target credential whose own chain verifies (AuthorityOnly instead of Full)](passkey-evidence-model.md#rule-chain-InstructionRules) (2.0.0) | `chainInsiderMemberNoTargetCheckOneTick` | §4.3 "For an instruction", steps 4 and 6: the target is verified as a credential, and its `jti` and status entry must be the ones the instruction names. | An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer (`instructionNeedsAuthority`, [shortest run](#chain-insider-member-chainInsiderMemberNoTargetCheckOneTick-instructionNeedsAuthority)) |
+
+<details class="runs" markdown>
+<summary>The shortest runs of each control, box by box</summary>
+
+**`chainInsiderMemberNoTargetCheckOneTick`**, without A revocation instruction needs an authorised signer and a target credential whose own chain verifies (AuthorityOnly instead of Full):
+
+<a id="chain-insider-member-chainInsiderMemberNoTargetCheckOneTick-instructionNeedsAuthority"></a>
+
+- Breaks: An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer ([`instructionNeedsAuthority`](passkey-evidence-model.md#property-instructionNeedsAuthority)). Scenarios: [S50](passkey-evidence-model.md#s50).
+
+| box 1 START | `onboard` → box 2 | `approveMember` → box 4 | `operatorForges` → box 4 | `operatorLogsInstruction` → only this control |
+| --- | --- | --- | --- | --- |
+| trust anchor admin A: active<br>organisation O1: none | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | unchanged | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>removal accepted: C, signed by C0<br>BREAKS: removalsCountExactlyWhenAuthorised |
+
+</details>
+
+<details class="runs" markdown>
+<summary>What the design shows, and the shortest run to it</summary>
+
+| What is reached | Observation | Shortest run | Ends in box |
+| --- | --- | --- | --- |
+| O1 is onboarded: its organisation credential and its first admin's credential verify | `anOrganisationIsOnboarded` | `onboard` ([shortest run](#chain-insider-member-chainInsiderMemberOneTick-anOrganisationIsOnboarded)) | 2 |
+| A member approved by their organisation's admin verifies | `aMemberIsApproved` | `onboard`, `approveMember` ([shortest run](#chain-insider-member-chainInsiderMemberOneTick-aMemberIsApproved)) | 4 |
+| A holder revokes their own credential | `aHolderRevokes` | `onboard`, `approveMember`, `revokeBy` ([shortest run](#chain-insider-member-chainInsiderMemberOneTick-aHolderRevokes)) | 13 |
+| The insider's passkey revokes the insider's own credential | `theInsiderRevokesTheirOwnCredential` | `onboard`, `approveMember`, `revokeBy` ([shortest run](#chain-insider-member-chainInsiderMemberOneTick-theInsiderRevokesTheirOwnCredential)) | 13 |
+| The insider's passkey signs a removal that shows a forged copy | `aForgedCopyIsShown` | `onboard`, `approveMember`, `operatorForges`, `operatorLogsInstruction` ([shortest run](#chain-insider-member-chainInsiderMemberOneTick-aForgedCopyIsShown)) | 4 |
+
+Several runs end in the same box: a box hides the clock and the length of the log.
+
+</details>
+
+<details class="runs" markdown>
+<summary>The 28 boxes as text</summary>
+
+| Box | What it shows | Operator moves that change nothing here |
+| --- | --- | --- |
+| 1 | trust anchor admin A: active<br>organisation O1: none | `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction` |
+| 2 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active | `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 3 | trust anchor admin A: removed<br>organisation O1: none | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction` |
+| 4 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 5 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 6 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 7 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: C as member of O1 with X0, approved by C0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 8 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 9 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>BREAKS: removalsCountExactlyWhenAuthorised | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 10 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: active | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 11 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>member C: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 12 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 13 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 14 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 15 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: C as member of O1 with X0, approved by C0<br>BREAKS: removalsCountExactlyWhenAuthorised |  |
+| 16 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: C as member of O1 with X0, approved by C0 | `operatorColludes`, `operatorForges`, `operatorLogsInstruction`, `operatorLogsJunkSuccessor` |
+| 17 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: removed<br>member C: active<br>removal accepted: B, signed by A0<br>verifies unchecked: C as member of O1 with X0, approved by C0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 18 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0<br>verifies unchecked: C as member of O1 with X0, approved by C0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 19 | trust anchor admin A: active<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>verifies unchecked: C as member of O1 with X0, approved by C0<br>BREAKS: removalsCountExactlyWhenAuthorised | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 20 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 21 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>BREAKS: removalsCountExactlyWhenAuthorised | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 22 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 23 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by C0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 24 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>member C: active<br>removal accepted: B, signed by A0 | `operatorColludes`, `operatorForges`, `operatorForgesApprover`, `operatorLogsJunkSuccessor` |
+| 25 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: active<br>verifies unchecked: C as member of O1 with X0, approved by C0<br>BREAKS: removalsCountExactlyWhenAuthorised |  |
+| 26 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>removal accepted: C, signed by B0<br>verifies unchecked: C as member of O1 with X0, approved by C0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 27 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: active<br>member C: removed<br>verifies unchecked: C as member of O1 with X0, approved by C0<br>BREAKS: removalsCountExactlyWhenAuthorised | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+| 28 | trust anchor admin A: removed<br>organisation O1: onboarded<br>admin B: removed<br>member C: active<br>removal accepted: B, signed by A0<br>verifies unchecked: C as member of O1 with X0, approved by C0 | `operatorColludes`, `operatorForges`, `operatorLogsJunkSuccessor` |
+
+</details>
 <!-- mves:end chart-chain-insider-member -->
 
 ## Every module, property by property
@@ -3686,7 +4287,34 @@ Module `chainTwoAdmins`: does not finish at these bounds, so it has no record. M
 ### `chainTwoAdminsOneTick`
 
 <!-- mves:begin chainTwoAdminsOneTick -->
-Module `chainTwoAdminsOneTick`: not run yet, no record of the current model text.
+Module `chainTwoAdminsOneTick`: 247773 reachable states and 247933 transitions. Every property is checked in every one of these states. Its bounds are smaller than those of `chainTwoAdmins`, which does not finish at these bounds: `MaxTime` is 1 instead of 2.
+
+| What it says | Property | Kind | Result |
+| --- | --- | --- | --- |
+| Every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. | `noMemberWithoutOrgAdminPasskey` | guarantee | holds |
+| Every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. | `noOrganisationWithoutTrustAnchorPasskey` | guarantee | holds |
+| Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. | `trustAnchorAuthorityNeedsActiveAdmin` | guarantee | holds |
+| A verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. | `endorsementChangesOnlyKeysAndStatus` | definitional | holds |
+| An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. | `instructionNeedsAuthority` | guarantee | holds |
+| Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey. Breaks while approver credentials decide (a removed admin's credential still verifies inside its window). | `removedOrgAdminApprovesNothingNew` | limit | holds |
+| A passkey retired by a rotation endorses nothing dated after the rotation. | `retiredPasskeyEndorsesNothing` | limit | holds |
+| Every verified credential was approved by a passkey active when it really signed. | `approvalsSignedWhileActive` | limit | holds |
+| Every credential the honest issuer signed through an approver credential that verifies, verifies itself. Nothing the operator logs later retires an honest approver credential. | `issuerSignedCredentialsVerify` | guarantee | holds |
+| Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force. The one exception is the operator's own passkey under an admin seat such a passkey gave it. A removed, revoked, replaced or lapsed holder approves nothing new, whoever holds the signing keys. | `approvalsSignedWithAuthority` | guarantee | holds |
+| Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying. | `everyIssuerCheckedCredentialVerifies` | guarantee | holds |
+| The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder. A removal by the right person always takes effect, nothing the operator logs removes anyone, and a forged copy lends nobody the authority to remove. | `removalsCountExactlyWhenAuthorised` | guarantee | holds |
+| Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it. Without an insider, nothing the operator signs verifies. | `operatorCredentialsNeedInsider` | guarantee | holds |
+| A verified credential the issuer did not check that no trust anchor passkey approved is a member credential of the approving passkey's own organisation. An insider among an organisation's admins yields nothing outside that organisation, and no organisation credential. | `organisationInsiderStaysInOrganisation` | guarantee | holds |
+| No verified credential the issuer did not check rests on a trust anchor passkey. With `TaQuorum` 2, one misled or disloyal trust anchor admin onboards no organisation and seats no organisation admin alone. | `trustAnchorInsiderApprovesNothingAlone` | guarantee | holds |
+| Once a trust anchor admin has offboarded O1, no verified credential of O1 the issuer did not check was signed by a passkey that still spoke for an admin of O1. | `offboardedOrganisationApprovesNothingNew` | guarantee | no evidence: `anOrganisationIsOffboarded` not in this record |
+| O1 is onboarded: its organisation credential and its first admin's credential verify. | `anOrganisationIsOnboarded` | observation | reached |
+| A member approved by their organisation's admin verifies. | `aMemberIsApproved` | observation | reached |
+| A member's rotated passkey verifies and the predecessor's entry is revoked. | `aPasskeyIsRotated` | observation | never reached |
+| A holder revokes their own credential. | `aHolderRevokes` | observation | reached |
+| An admin of another organisation is refused. | `anotherOrganisationIsRefused` | observation | never reached |
+| O1's first admin seats a second. | `aSecondAdminIsSeated` | observation | reached |
+| The second admin approves a member. | `aSecondAdminApprovesAMember` | observation | reached |
+| One admin of O1 removes the other. | `anAdminRemovesAnotherAdmin` | observation | reached |
 <!-- mves:end chainTwoAdminsOneTick -->
 
 ### `chainTwoAdminsNoRuleB`
@@ -3869,7 +4497,32 @@ Module `chainInsiderOtherOrganisation`: does not finish at these bounds, so it h
 ### `chainInsiderOtherOrganisationOneTick`
 
 <!-- mves:begin chainInsiderOtherOrganisationOneTick -->
-Module `chainInsiderOtherOrganisationOneTick`: not run yet, no record of the current model text. It differs from its design `chainInsiderNoneOneTick` in this: `Insiders` is Set(D0) instead of Set().
+Module `chainInsiderOtherOrganisationOneTick`: 302582 reachable states and 302916 transitions. Every property is checked in every one of these states. Its bounds are smaller than those of `chainInsiderOtherOrganisation`, which does not finish at these bounds: `MaxTime` is 1 instead of 2.
+
+| What it says | Property | Kind | Result |
+| --- | --- | --- | --- |
+| Every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. | `noMemberWithoutOrgAdminPasskey` | guarantee | holds |
+| Every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. | `noOrganisationWithoutTrustAnchorPasskey` | guarantee | holds |
+| Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. | `trustAnchorAuthorityNeedsActiveAdmin` | guarantee | holds |
+| A verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. | `endorsementChangesOnlyKeysAndStatus` | definitional | holds |
+| An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. | `instructionNeedsAuthority` | guarantee | holds |
+| Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey. Breaks while approver credentials decide (a removed admin's credential still verifies inside its window). | `removedOrgAdminApprovesNothingNew` | limit | holds |
+| A passkey retired by a rotation endorses nothing dated after the rotation. | `retiredPasskeyEndorsesNothing` | limit | holds |
+| Every verified credential was approved by a passkey active when it really signed. | `approvalsSignedWhileActive` | limit | holds |
+| Every credential the honest issuer signed through an approver credential that verifies, verifies itself. Nothing the operator logs later retires an honest approver credential. | `issuerSignedCredentialsVerify` | guarantee | holds |
+| Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force. The one exception is the operator's own passkey under an admin seat such a passkey gave it. A removed, revoked, replaced or lapsed holder approves nothing new, whoever holds the signing keys. | `approvalsSignedWithAuthority` | guarantee | holds |
+| Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying. | `everyIssuerCheckedCredentialVerifies` | guarantee | holds |
+| The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder. A removal by the right person always takes effect, nothing the operator logs removes anyone, and a forged copy lends nobody the authority to remove. | `removalsCountExactlyWhenAuthorised` | guarantee | holds |
+| Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it. Without an insider, nothing the operator signs verifies. | `operatorCredentialsNeedInsider` | guarantee | holds |
+| A verified credential the issuer did not check that no trust anchor passkey approved is a member credential of the approving passkey's own organisation. An insider among an organisation's admins yields nothing outside that organisation, and no organisation credential. | `organisationInsiderStaysInOrganisation` | guarantee | holds |
+| No verified credential the issuer did not check rests on a trust anchor passkey. With `TaQuorum` 2, one misled or disloyal trust anchor admin onboards no organisation and seats no organisation admin alone. | `trustAnchorInsiderApprovesNothingAlone` | guarantee | holds |
+| Once a trust anchor admin has offboarded O1, no verified credential of O1 the issuer did not check was signed by a passkey that still spoke for an admin of O1. | `offboardedOrganisationApprovesNothingNew` | guarantee | no evidence: `anOrganisationIsOffboarded` not in this record |
+| O1 is onboarded: its organisation credential and its first admin's credential verify. | `anOrganisationIsOnboarded` | observation | reached |
+| A member approved by their organisation's admin verifies. | `aMemberIsApproved` | observation | reached |
+| A member's rotated passkey verifies and the predecessor's entry is revoked. | `aPasskeyIsRotated` | observation | never reached |
+| A holder revokes their own credential. | `aHolderRevokes` | observation | reached |
+| An admin of another organisation is refused. | `anotherOrganisationIsRefused` | observation | reached |
+| The insider's passkey approves a member or an admin of O1. The witness logs it, and it does not verify. | `anotherOrganisationsAdminApprovesInO1` | observation | reached |
 <!-- mves:end chainInsiderOtherOrganisationOneTick -->
 
 ### `chainInsiderMember`
@@ -3881,7 +4534,33 @@ Module `chainInsiderMember`: does not finish at these bounds, so it has no recor
 ### `chainInsiderMemberOneTick`
 
 <!-- mves:begin chainInsiderMemberOneTick -->
-Module `chainInsiderMemberOneTick`: not run yet, no record of the current model text. It differs from its design `chainInsiderNoneOneTick` in this: `Insiders` is Set(C0) instead of Set().
+Module `chainInsiderMemberOneTick`: 219069 reachable states and 219310 transitions. Every property is checked in every one of these states. Its bounds are smaller than those of `chainInsiderMember`, which does not finish at these bounds: `MaxTime` is 1 instead of 2.
+
+| What it says | Property | Kind | Result |
+| --- | --- | --- | --- |
+| Every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. | `noMemberWithoutOrgAdminPasskey` | guarantee | holds |
+| Every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. | `noOrganisationWithoutTrustAnchorPasskey` | guarantee | holds |
+| Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. | `trustAnchorAuthorityNeedsActiveAdmin` | guarantee | holds |
+| A verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. | `endorsementChangesOnlyKeysAndStatus` | definitional | holds |
+| An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. | `instructionNeedsAuthority` | guarantee | holds |
+| Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey. Breaks while approver credentials decide (a removed admin's credential still verifies inside its window). | `removedOrgAdminApprovesNothingNew` | limit | holds |
+| A passkey retired by a rotation endorses nothing dated after the rotation. | `retiredPasskeyEndorsesNothing` | limit | breaks |
+| Every verified credential was approved by a passkey active when it really signed. | `approvalsSignedWhileActive` | limit | breaks |
+| Every credential the honest issuer signed through an approver credential that verifies, verifies itself. Nothing the operator logs later retires an honest approver credential. | `issuerSignedCredentialsVerify` | guarantee | holds |
+| Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force. The one exception is the operator's own passkey under an admin seat such a passkey gave it. A removed, revoked, replaced or lapsed holder approves nothing new, whoever holds the signing keys. | `approvalsSignedWithAuthority` | guarantee | holds |
+| Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying. | `everyIssuerCheckedCredentialVerifies` | guarantee | holds |
+| The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder. A removal by the right person always takes effect, nothing the operator logs removes anyone, and a forged copy lends nobody the authority to remove. | `removalsCountExactlyWhenAuthorised` | guarantee | breaks |
+| Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it. Without an insider, nothing the operator signs verifies. | `operatorCredentialsNeedInsider` | guarantee | holds |
+| A verified credential the issuer did not check that no trust anchor passkey approved is a member credential of the approving passkey's own organisation. An insider among an organisation's admins yields nothing outside that organisation, and no organisation credential. | `organisationInsiderStaysInOrganisation` | guarantee | holds |
+| No verified credential the issuer did not check rests on a trust anchor passkey. With `TaQuorum` 2, one misled or disloyal trust anchor admin onboards no organisation and seats no organisation admin alone. | `trustAnchorInsiderApprovesNothingAlone` | guarantee | holds |
+| Once a trust anchor admin has offboarded O1, no verified credential of O1 the issuer did not check was signed by a passkey that still spoke for an admin of O1. | `offboardedOrganisationApprovesNothingNew` | guarantee | no evidence: `anOrganisationIsOffboarded` not in this record |
+| O1 is onboarded: its organisation credential and its first admin's credential verify. | `anOrganisationIsOnboarded` | observation | reached |
+| A member approved by their organisation's admin verifies. | `aMemberIsApproved` | observation | reached |
+| A member's rotated passkey verifies and the predecessor's entry is revoked. | `aPasskeyIsRotated` | observation | never reached |
+| A holder revokes their own credential. | `aHolderRevokes` | observation | reached |
+| An admin of another organisation is refused. | `anotherOrganisationIsRefused` | observation | never reached |
+| The insider's passkey revokes the insider's own credential. | `theInsiderRevokesTheirOwnCredential` | observation | reached |
+| The insider's passkey signs a removal that shows a forged copy. | `aForgedCopyIsShown` | observation | reached |
 <!-- mves:end chainInsiderMemberOneTick -->
 
 ### `chainInsiderMemberNoTargetCheck`
@@ -3893,7 +4572,31 @@ Module `chainInsiderMemberNoTargetCheck`: does not finish at these bounds, so it
 ### `chainInsiderMemberNoTargetCheckOneTick`
 
 <!-- mves:begin chainInsiderMemberNoTargetCheckOneTick -->
-Module `chainInsiderMemberNoTargetCheckOneTick`: not run yet, no record of the current model text. It differs from its design `chainInsiderMemberOneTick` in this: `InstructionRules` is AuthorityOnly instead of Full.
+Module `chainInsiderMemberNoTargetCheckOneTick`: 219069 reachable states and 219310 transitions. Every property is checked in every one of these states. Its bounds are smaller than those of `chainInsiderMemberNoTargetCheck`, which does not finish at these bounds: `MaxTime` is 1 instead of 2.
+
+| What it says | Property | Kind | Result |
+| --- | --- | --- | --- |
+| Every member credential that verifies carries a real passkey assertion by someone other than the operator. The operator alone, with every signing key, makes no member credential verify. | `noMemberWithoutOrgAdminPasskey` | guarantee | holds |
+| Every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. | `noOrganisationWithoutTrustAnchorPasskey` | guarantee | holds |
+| Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. A removed trust anchor admin approves nothing dated after the removal, even with the operator's signing keys. | `trustAnchorAuthorityNeedsActiveAdmin` | guarantee | holds |
+| A verified credential approved by an endorsement equals its approver credential in everything but the passkeys, the CRSet entry, `iat` and `jti`. | `endorsementChangesOnlyKeysAndStatus` | definitional | holds |
+| An accepted revocation instruction names a credential that is not forged, and its approver is a trust anchor admin, an admin of the credential's issuer, or its holder in that issuer. | `instructionNeedsAuthority` | guarantee | breaks |
+| Every verified member credential approved by an organisation admin passkey was dated while that passkey was an admin passkey. Breaks while approver credentials decide (a removed admin's credential still verifies inside its window). | `removedOrgAdminApprovesNothingNew` | limit | holds |
+| A passkey retired by a rotation endorses nothing dated after the rotation. | `retiredPasskeyEndorsesNothing` | limit | breaks |
+| Every verified credential was approved by a passkey active when it really signed. | `approvalsSignedWhileActive` | limit | breaks |
+| Every credential the honest issuer signed through an approver credential that verifies, verifies itself. Nothing the operator logs later retires an honest approver credential. | `issuerSignedCredentialsVerify` | guarantee | holds |
+| Every verified credential the issuer did not check was approved by a passkey that spoke for its holder's role at the moment it signed: seated, not removed, not offboarded, with a credential in force. The one exception is the operator's own passkey under an admin seat such a passkey gave it. A removed, revoked, replaced or lapsed holder approves nothing new, whoever holds the signing keys. | `approvalsSignedWithAuthority` | guarantee | holds |
+| Nothing the operator logs, and no removal, expiry or offboarding that comes later, makes a credential the honest issuer signed stop verifying. | `everyIssuerCheckedCredentialVerifies` | guarantee | holds |
+| The verifier accepts a logged revocation instruction if and only if it shows a credential the issuer signed and a passkey with the authority to revoke that credential signed it while it spoke for its holder. A removal by the right person always takes effect, nothing the operator logs removes anyone, and a forged copy lends nobody the authority to remove. | `removalsCountExactlyWhenAuthorised` | guarantee | breaks |
+| Every verified credential the issuer did not check was approved by an insider's passkey, or by the operator's passkey under an admin seat an insider's passkey gave it. Without an insider, nothing the operator signs verifies. | `operatorCredentialsNeedInsider` | guarantee | holds |
+| A verified credential the issuer did not check that no trust anchor passkey approved is a member credential of the approving passkey's own organisation. An insider among an organisation's admins yields nothing outside that organisation, and no organisation credential. | `organisationInsiderStaysInOrganisation` | guarantee | holds |
+| No verified credential the issuer did not check rests on a trust anchor passkey. With `TaQuorum` 2, one misled or disloyal trust anchor admin onboards no organisation and seats no organisation admin alone. | `trustAnchorInsiderApprovesNothingAlone` | guarantee | holds |
+| Once a trust anchor admin has offboarded O1, no verified credential of O1 the issuer did not check was signed by a passkey that still spoke for an admin of O1. | `offboardedOrganisationApprovesNothingNew` | guarantee | no evidence: `anOrganisationIsOffboarded` not in this record |
+| O1 is onboarded: its organisation credential and its first admin's credential verify. | `anOrganisationIsOnboarded` | observation | reached |
+| A member approved by their organisation's admin verifies. | `aMemberIsApproved` | observation | reached |
+| A member's rotated passkey verifies and the predecessor's entry is revoked. | `aPasskeyIsRotated` | observation | never reached |
+| A holder revokes their own credential. | `aHolderRevokes` | observation | reached |
+| An admin of another organisation is refused. | `anotherOrganisationIsRefused` | observation | never reached |
 <!-- mves:end chainInsiderMemberNoTargetCheckOneTick -->
 
 ### `chainInsiderTrustAnchor`

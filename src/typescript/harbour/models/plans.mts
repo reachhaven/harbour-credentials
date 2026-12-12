@@ -336,7 +336,7 @@ const ISSUER_BEHIND = ["issuerSignedCredentialsVerify", "everyIssuerCheckedCrede
 const TA_ALONE = ["trustAnchorAuthorityNeedsActiveAdmin", "approvalsSignedWhileActive", ...ISSUER_BEHIND,
   "trustAnchorInsiderApprovesNothingAlone"];
 const STAND_INS: Record<string, [string, string[]?, string[]?]> = {
-  chainTwoAdminsOneTick: ["chainTwoAdmins"],
+  chainTwoAdminsOneTick: ["chainTwoAdmins", [], NO_ROTATION_NO_D0],
   // Without rule (b) a removed admin's passkey still approves, endorses and signs removals.
   chainTwoAdminsNoRuleBOneTick: ["chainTwoAdminsNoRuleB", ["removedOrgAdminApprovesNothingNew", "retiredPasskeyEndorsesNothing",
     "approvalsSignedWhileActive", "approvalsSignedWithAuthority", "removalsCountExactlyWhenAuthorised", "operatorCredentialsNeedInsider",
@@ -349,9 +349,15 @@ const STAND_INS: Record<string, [string, string[]?, string[]?]> = {
     "retiredPasskeyEndorsesNothing", "approvalsSignedWhileActive", "issuerSignedCredentialsVerify", "approvalsSignedWithAuthority",
     "everyIssuerCheckedCredentialVerifies", "removalsCountExactlyWhenAuthorised", "operatorCredentialsNeedInsider",
   ], NO_ROTATION_NO_D0],
-  chainInsiderOtherOrganisationOneTick: ["chainInsiderOtherOrganisation"],
-  chainInsiderMemberOneTick: ["chainInsiderMember"],
-  chainInsiderMemberNoTargetCheckOneTick: ["chainInsiderMemberNoTargetCheck"],
+  // O2's insider approves in O1 and is refused: every property holds.
+  chainInsiderOtherOrganisationOneTick: ["chainInsiderOtherOrganisation", [], ["aPasskeyIsRotated"]],
+  // The insider's passkey endorses a successor of C's credential with the operator's passkey; a removal of C's
+  // credential then names the retired original, which the verifier refuses and the issuer carries out.
+  chainInsiderMemberOneTick: ["chainInsiderMember", ["retiredPasskeyEndorsesNothing", "approvalsSignedWhileActive",
+    "removalsCountExactlyWhenAuthorised"], NO_ROTATION_NO_D0],
+  // Without the target check the insider's passkey removes through a forged copy.
+  chainInsiderMemberNoTargetCheckOneTick: ["chainInsiderMemberNoTargetCheck", ["instructionNeedsAuthority", "retiredPasskeyEndorsesNothing",
+    "approvalsSignedWhileActive", "removalsCountExactlyWhenAuthorised"], NO_ROTATION_NO_D0],
   // One trust anchor admin approves alone; its approval carries an `iat` the operator chose, after A's removal. The
   // insider's removal of O1's admin counts for the verifier, not for the issuer, which then signs what does not verify.
   chainInsiderTrustAnchorOneTick: ["chainInsiderTrustAnchor", ["noMemberWithoutOrgAdminPasskey", ...TA_ALONE], NO_ROTATION_NO_D0],
@@ -570,7 +576,10 @@ const SECOND: Plan[] = [
   // The pair for S50 through RemovalMustVerify (review 3); no chart. It finishes on the probe engine at its bounds,
   // and with one tick it pairs with the stand-in `chainInsiderMemberOneTick`.
   { ...chainAll("chainInsiderMemberJunkCounted"), chart: false },
-  { ...chainAll("chainInsiderMemberJunkCountedOneTick"), chart: false },
+  // A removal the verifier counts though it shows no credential that verifies retires C's real credential: what the
+  // issuer signs through it then does not verify.
+  { ...chainAll("chainInsiderMemberJunkCountedOneTick", ["retiredPasskeyEndorsesNothing", "approvalsSignedWhileActive",
+    "issuerSignedCredentialsVerify", "everyIssuerCheckedCredentialVerifies", "removalsCountExactlyWhenAuthorised"], NO_ROTATION_NO_D0), chart: false },
   { ...chainAll("chainAll"), unfinished: CHAIN_ALL_GROWTH },
   // Its chart is drawn in no family, so the stand-in is recorded on the probe engine, with several TLC workers: with the
   // clock cut to one tick it still has more than a million states, too many for the one worker of the explore engine.
