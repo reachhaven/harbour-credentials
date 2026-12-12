@@ -25,7 +25,10 @@ One residual risk remains. A verifier does not check whether an approver
 credential has been revoked (§4.3 step 5.2), and the issuer chooses `iat`. A
 stolen signing key together with a former admin who still holds their passkey
 can therefore date a new credential back into the validity window of the
-admin's revoked approver credential, and it verifies. The defence sits with
+admin's revoked approver credential, and it verifies. A revoked holder can
+do the same with their own credential. An endorsement may carry a new
+`credentialStatus` entry (§4.3 step 7), so the holder's passkey can endorse a
+successor that does not inherit the revoked entry. The defence sits with
 the issuer, which MUST check the current status of every approver credential
 before it signs (§4.3, "Before signing"). Likewise a verifier cannot tell
 whether a revocation entry belongs to the credential that names it: the
@@ -34,6 +37,9 @@ and "For an instruction"). A verifier
 follows the evidence from approver to approver up to a passkey that the trust
 anchor's key log (§4.5) lists as a trust anchor admin passkey at the time of
 the approval.
+
+The threat model, the attacks this evidence stops and the checked results
+are on [the model page](passkey-evidence-model.md).
 
 This document specifies the evidence object, how to verify a chain of it, and
 how one passkey assertion can approve a whole batch of credentials (§5). It is
@@ -63,6 +69,15 @@ tracked in [#10](https://github.com/reachhaven/harbour-credentials/issues/10).
 Every one of these documents lists the tenant's signing keys under
 `assertionMethod` with ids `<did>#key-<RFC 7638 thumbprint>`. A person is
 identified by `sub = urn:uuid:<uuid>`, which is never resolved.
+
+A verifier checks issuer signatures against these documents as it resolves
+them when it verifies (§4.3 step 1, §4.5 chain check 2). A signing key
+therefore stays listed for as long as anything it signed has to verify. A new
+key is added beside the old one. Once an issuer's key is no longer listed,
+that issuer's credentials, and every chain through them, fail with
+`issuer-key-not-found`. If it is a trust anchor signing key that signed a key
+log entry, the key log fails first with `key-log-invalid`, and every chain
+fails with it. Retiring a signing key is open (§7).
 
 The trust anchor document additionally carries:
 
@@ -249,9 +264,12 @@ depth 0 with the credential as `P`.
         admin member credential (`iss` the trust anchor, a member `vct`,
         `memberOf` resolving to the trust anchor, `role = admin`),
         `E.approver.sub = P.sub`, `keysAt(T)` is empty, and `P` is a
-        **bootstrap entry** of the log: a `credential` entry with `P.jti` that
-        the replay (§4.5) accepted under its own bootstrap rule, because no
-        admin key was active when it was appended. The issuer's pre-signing
+        **bootstrap entry** of the log: a `credential` entry that the replay
+        (§4.5) accepted under its own bootstrap rule, because no admin key was
+        active when it was appended, and whose payload has the digest (§3) of
+        `P`. The digest, not `P.jti`, identifies the entry: the issuer chooses
+        the `jti`, so the signing key alone could give it to a credential that
+        lists any passkey and was never logged. The issuer's pre-signing
         check (below) has no entry yet; it requires instead that no admin key
         is active at `T` nor at the current time, which is what the entry it
         is about to append will have to satisfy. A self-approval whose
@@ -470,10 +488,10 @@ the issuer chose.
    `E.credentialId` MUST be in `keysAt(iat)` of that state, or, when that
    state has no active key at `iat` **and none at the entry's `at`**, be one of
    the credential's own `authenticators` approving itself. That is the
-   bootstrap; the replay records the `jti` as a bootstrap entry for §4.3 step
-   5.1. A self-approval appended while any admin key is active, or dated into
-   the past, therefore fails the whole log, and so does a credential whose
-   approval nobody in the log could have given.
+   bootstrap; the replay records the digest (§3) of the logged payload as a
+   bootstrap entry for §4.3 step 5.1. A self-approval appended while any admin
+   key is active, or dated into the past, therefore fails the whole log, and
+   so does a credential whose approval nobody in the log could have given.
 3. A `revocation` entry carries an `instruction` (§3,
    `haven:RevokeCredential`) and its `evidence`. The evidence is verified like
    a credential entry's, at anchor time `instruction.issuedAt` and with
@@ -618,8 +636,9 @@ batches raises it explicitly. Verification otherwise proceeds exactly as in
   mixed credential and instruction batch, a batch of 1025 payloads (past the
   default path bound, and within a raised one), key log replay (keys added,
   removed by `passkey_revoked`, demoted and revoked before and after `iat`, the
-  bootstrap rule, self-approval while an admin is active, a passkey listed
-  only in the DID document, an expired admin, a re-bootstrap after the last
+  bootstrap rule, self-approval while an admin is active, a self-approved
+  credential that reuses the genesis entry's `jti` and `sub`, alone and as
+  an approver credential, a passkey listed only in the DID document, an expired admin, a re-bootstrap after the last
   admin revoked themself), broken logs (`prev`, `seq`, `hash`, `at`, a
   foreign credential, an unavailable log, a logged credential whose approval
   is unverifiable, missing or by a stranger, a back-dated bootstrap, a
@@ -654,8 +673,11 @@ Both files are written by `tests/fixtures/evidence/gen_evidence_vectors.py`.
 
 Not covered here yet: presentation evidence (a passkey assertion carried in
 the key binding JWT), the revocation snapshot chain, evidence for
-`passkey_revoked` entries, and pinning or witnessing the head of the trust
-anchor key log.
+`passkey_revoked` entries, pinning or witnessing the head of the trust
+anchor key log, and retiring a signing key that something still verifies
+against (§2). The changes a proposed combined design would make are listed on
+the model page, under [Spec changes the combined design
+implies](passkey-evidence-model.md#spec-changes-the-combined-design-implies).
 
 Verifiers that implement only §4 ignore `merklePath` and so reject batch
 evidence with `digest-mismatch`, which fails safe.

@@ -1715,10 +1715,13 @@ def generate() -> dict[str, Any]:
     )
     expect_key_not_found()
 
-    def self_approved(passkey: SoftAuthenticator, days_ago: int) -> str:
-        prepared = tenant.prepare_member(ta, "admin", passkey, iat=NOW - days_ago * DAY)
-        approver = {"sub": prepared[0]["sub"], "memberOf": ta, "role": "admin"}
-        return tenant.issue(prepared, passkey, approver)[1]
+    def self_approved(passkey: SoftAuthenticator, days_ago: int, **claims) -> str:
+        payload, disclosures = tenant.prepare_member(
+            ta, "admin", passkey, iat=NOW - days_ago * DAY
+        )
+        payload.update(claims)
+        approver = {"sub": payload["sub"], "memberOf": ta, "role": "admin"}
+        return tenant.issue((payload, disclosures), passkey, approver)[1]
 
     credential_case(
         "key-log-self-approval-while-admin-active",
@@ -1733,6 +1736,33 @@ def generate() -> dict[str, Any]:
         self_approved(SoftAuthenticator(), 40),
     )
     expect_key_not_found()
+    forger = SoftAuthenticator()
+    jti_reused = self_approved(
+        forger, 40, jti=genesis.payload["jti"], sub=genesis.payload["sub"]
+    )
+    credential_case(
+        "key-log-bootstrap-jti-reused",
+        "A self-approved trust anchor admin credential dated before the genesis "
+        "with the genesis entry's jti and sub but another passkey: a bootstrap "
+        "entry is matched by payload digest, not by jti.",
+        jti_reused,
+    )
+    expect_key_not_found()
+    credential_case(
+        "key-log-bootstrap-jti-reused-approver",
+        "An organisation credential approved through that credential as "
+        "approverCredential: the trust anchor signing key alone onboards nobody.",
+        tenant.issue(
+            tenant.prepare_organisation(keyed, "Keyed GmbH", iat=NOW - DAY),
+            forger,
+            by_ta,
+            jti_reused.split("~")[0] + "~",
+        )[1],
+    )
+    assert (cases[-1]["expected"]["reason"], cases[-1]["expected"]["depth"]) == (
+        "approver-key-not-found",
+        1,
+    ), cases[-1]["expected"]
     credential_case(
         "key-log-approver-sub-mismatch",
         "A trust anchor admin key whose evidence names another subject.",

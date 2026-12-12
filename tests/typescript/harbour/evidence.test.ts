@@ -24,6 +24,7 @@ import {
   verifyInstructionEvidence,
   type EvidenceChainResult,
 } from "../../../src/typescript/harbour/evidence.js";
+import { generateP256Keypair, p256PublicKeyToJwk } from "../../../src/typescript/harbour/keys.js";
 import { buildBatch } from "../../../src/typescript/harbour/merkle.js";
 import { appendCredential, softPasskey, trustAnchorMemberCredential, type SoftPasskey } from "./evidence-builders.js";
 
@@ -304,6 +305,66 @@ describe("batch approval in TypeScript", async () => {
     });
     const result = await verifyEvidenceForPayload(payload, evidence, options);
     expect(result).toMatchObject({ ok: false, reason: "approver-key-not-found", depth: 0 });
+  });
+
+  it("refuses a credential that reuses the bootstrap entry's jti and sub", async () => {
+    // The trust anchor signing key and a fresh passkey, dated before the genesis entry.
+    const { jti } = JSON.parse(Buffer.from(credential.split(".")[1], "base64url").toString());
+    const forger = softPasskey();
+    const forged = await trustAnchorMemberCredential({
+      ta, kid: taDoc.assertionMethod[0], sub: approver.sub, role: "admin", iat: seatedAt - 10 * DAY,
+      exp: VECTORS.now + 700 * DAY, passkeys: [forger], approver: { sub: approver.sub, passkey: forger },
+      rp: { rpId, origin: origins[0] }, jti,
+    });
+    const result = await verifyEvidenceChain(forged, options);
+    expect(result).toMatchObject({ ok: false, reason: "approver-key-not-found", depth: 0 });
+  });
+});
+
+/**
+ * The verifier resolves the issuer document as it is now (§4.3 step 1), so a signing key must stay listed for as
+ * long as anything it signed has to verify.
+ */
+describe("signing key rotation", () => {
+  const base = VECTORS.cases.find((c) => c.name === "member-by-org-admin")!;
+  const issuer = JSON.parse(Buffer.from(base.credential!.split("~")[0].split(".")[1], "base64url").toString()).iss as string;
+  const trustAnchor = VECTORS.trustAnchorDid;
+
+  /** Verifies `base` after `did` listed a new signing key, beside the old one or in its place. */
+  const verifyAfterRotation = async (did: string, keepOld: boolean): Promise<EvidenceChainResult> => {
+    const docs = structuredClone(VECTORS.didDocuments);
+    const doc = docs[did] as { verificationMethod: { id: string }[]; assertionMethod: string[] };
+    const fresh = {
+      id: `${did}#key-rotated`,
+      type: "JsonWebKey",
+      controller: did,
+      publicKeyJwk: await p256PublicKeyToJwk((await generateP256Keypair()).publicKey),
+    };
+    if (!keepOld) {
+      const old = doc.verificationMethod.find((m) => m.id.includes("#key-"))!;
+      doc.verificationMethod = doc.verificationMethod.filter((m) => m !== old);
+      doc.assertionMethod = doc.assertionMethod.filter((id) => id !== old.id);
+    }
+    doc.verificationMethod.unshift(fresh);
+    doc.assertionMethod.unshift(fresh.id);
+    return run(VECTORS, { ...base, didDocuments: docs });
+  };
+
+  it.each([["issuer", issuer], ["trust anchor", trustAnchor]])("keeps what a %s key signed valid while the key is listed", async (_, did) => {
+    expect(await verifyAfterRotation(did, true)).toEqual(base.expected);
+  });
+
+  it("fails an issuer's credentials once their key is no longer listed", async () => {
+    expect(await verifyAfterRotation(issuer, false)).toMatchObject({ ok: false, reason: "issuer-key-not-found", depth: 0 });
+  });
+
+  it("fails the key log, and with it every chain, once a trust anchor key is no longer listed", async () => {
+    expect(await verifyAfterRotation(trustAnchor, false)).toMatchObject({
+      ok: false,
+      reason: "key-log-invalid",
+      depth: 0,
+      detail: "entry 1: credential issuer-key-not-found",
+    });
   });
 });
 

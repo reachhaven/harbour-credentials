@@ -646,15 +646,15 @@ type KeyLogOp =
 
 /**
  * A replayed trust anchor key log. `credentialJtis` holds the `jti` of every
- * `credential` entry, `bootstrapJtis` those the replay accepted under the
- * bootstrap rule (no admin key was active when they were appended); `keysAt`
- * gives the admin passkeys active at an instant.
+ * `credential` entry, `bootstrapDigests` the `payloadDigest` of each credential
+ * the replay accepted under the bootstrap rule (no admin key was active when it
+ * was appended); `keysAt` gives the admin passkeys active at an instant.
  */
 export class TrustAnchorKeys {
   constructor(
     private readonly ops: readonly KeyLogOp[],
     readonly credentialJtis: ReadonlySet<string>,
-    readonly bootstrapJtis: ReadonlySet<string> = new Set(),
+    readonly bootstrapDigests: ReadonlySet<string> = new Set(),
   ) {}
 
   /**
@@ -855,7 +855,7 @@ export async function replayTrustAnchorKeyLog(
   if (!Array.isArray(entries)) throw new KeyLogError("the key log is not an array");
   const ops: KeyLogOp[] = [];
   const jtis = new Set<string>();
-  const bootstrapJtis = new Set<string>();
+  const bootstrapDigests = new Set<string>();
   const owner = new Map<string, string>(); // credentialId -> sub, over all credential entries
   let prevHash: string | null = null;
   let prevAt: number | undefined;
@@ -886,7 +886,7 @@ export async function replayTrustAnchorKeyLog(
     const at = entry.at;
     const material = entry.material;
     // The admins seated by the entries before this one decide who may have approved it.
-    const soFar = new TrustAnchorKeys([...ops], new Set(jtis), new Set(bootstrapJtis));
+    const soFar = new TrustAnchorKeys([...ops], new Set(jtis), new Set(bootstrapDigests));
     if (entry.kind === "credential") {
       const checked = await keyLogCredential(material, ta, resolve, memberVcts, programmeDids);
       if (typeof checked === "string") throw invalid(checked);
@@ -918,7 +918,7 @@ export async function replayTrustAnchorKeyLog(
         if (err instanceof Fail) throw invalid(`credential evidence: ${err.reason}`);
         throw err;
       }
-      if (bootstrapped) bootstrapJtis.add(op.jti);
+      if (bootstrapped) bootstrapDigests.add(payloadDigest(payload));
       jtis.add(op.jti);
       for (const credentialId of op.authenticators.keys()) owner.set(credentialId, op.sub);
       ops.push({ ...op, at });
@@ -952,7 +952,7 @@ export async function replayTrustAnchorKeyLog(
     prevHash = entry.hash;
     prevAt = at;
   }
-  return new TrustAnchorKeys(ops, jtis, bootstrapJtis);
+  return new TrustAnchorKeys(ops, jtis, bootstrapDigests);
 }
 
 /** The passkey of `p` itself that `e` names, when `p` is a trust anchor admin
@@ -985,10 +985,11 @@ function ownPasskey(
  * The bootstrap rule of step 5.1 for the credential being verified: a trust
  * anchor admin member credential approved by its own subject's passkey while
  * no admin key is active. A signed credential must be a bootstrap entry of the
- * log (the replay accepted it while no admin key was active). The issuer's
- * pre-signing check has no entry yet; it requires no admin key to be active
- * now either, which is what the entry it is about to append will have to
- * satisfy.
+ * log (the replay accepted it while no admin key was active), matched by payload
+ * digest: the issuer picks the `jti`, so the signing key alone could reuse it.
+ * The issuer's pre-signing check has no entry yet; it requires no admin key to
+ * be active now either, which is what the entry it is about to append will
+ * have to satisfy.
  */
 function bootstrapKey(
   e: HavenWebAuthnEvidence,
@@ -1000,7 +1001,7 @@ function bootstrapKey(
   if (!p || active.size > 0) return undefined;
   if (unsigned) {
     if (ctx.keys.keysAt(ctx.now).size > 0) return undefined;
-  } else if (!ctx.keys.bootstrapJtis.has(p.jti as string)) {
+  } else if (!ctx.keys.bootstrapDigests.has(payloadDigest(p))) {
     return undefined;
   }
   return ownPasskey(e, p, ctx.ta, ctx.memberVcts);

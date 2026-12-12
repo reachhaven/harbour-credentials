@@ -1,5 +1,6 @@
 """Tests for passkey evidence chains (HavenWebAuthnEvidence), single and batched."""
 
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -19,6 +20,7 @@ from harbour.evidence import (
     verify_evidence_for_payload,
     verify_instruction_evidence,
 )
+from harbour.keys import generate_p256_keypair, p256_public_key_to_jwk
 from harbour.merkle import build_batch
 
 EVIDENCE_DIR = Path(__file__).resolve().parents[2] / "fixtures" / "evidence"
@@ -321,15 +323,18 @@ class TestEdges:
 class TestKeyLog:
     """Replay and the bootstrap rule (§4.5, step 5.1)."""
 
-    def _self_approved(self, gen, tenant, iat):
+    def _self_approved(self, gen, tenant, iat, **claims):
         passkey = gen.SoftAuthenticator()
-        prepared = tenant.prepare_member(tenant.trust_anchor, "admin", passkey, iat=iat)
+        payload, disclosures = tenant.prepare_member(
+            tenant.trust_anchor, "admin", passkey, iat=iat
+        )
+        payload.update(claims)
         approver = {
-            "sub": prepared[0]["sub"],
+            "sub": payload["sub"],
             "memberOf": tenant.trust_anchor,
             "role": "admin",
         }
-        [(p, d, e)] = tenant.approve_batch([prepared], passkey, approver)
+        [(p, d, e)] = tenant.approve_batch([(payload, disclosures)], passkey, approver)
         return p, d, e
 
     def test_bootstrap_on_an_empty_log(self):
@@ -345,6 +350,22 @@ class TestKeyLog:
         }
         assert verify_evidence_for_payload(p, e, **opts).ok
         result = verify_evidence_chain(tenant.sign(p, d, [e]), **opts)
+        assert (result.reason, result.depth) == ("approver-key-not-found", 0)
+
+    def test_bootstrap_jti_alone_is_no_bootstrap(self, eco):
+        """The trust anchor signing key and a fresh passkey cannot seat an admin
+        by reusing the genesis entry's jti and sub, dated before the genesis."""
+        gen, tenant = eco["gen"], eco["tenant"]
+        genesis_jwt = tenant.key_logs[tenant.trust_anchor][0]["material"]["jwt"]
+        genesis = json.loads(_b64(genesis_jwt.split(".")[1]))
+        p, d, e = self._self_approved(
+            gen,
+            tenant,
+            genesis["iat"] - 10 * gen.DAY,
+            jti=genesis["jti"],
+            sub=genesis["sub"],
+        )
+        result = verify_evidence_chain(tenant.sign(p, d, [e]), **eco["opts"])
         assert (result.reason, result.depth) == ("approver-key-not-found", 0)
 
     def test_replay_keys_at(self, eco):
@@ -367,6 +388,52 @@ class TestKeyLog:
                 resolve_did=eco["tenant"].resolve_did,
             )
         assert error.value.args[0] == "key-log-invalid"
+
+
+class TestSigningKeyRotation:
+    """What a verifier makes of a chain once an issuer changed its signing key.
+
+    The verifier resolves the issuer document as it is now (§4.3 step 1), so a
+    signing key must stay listed for as long as anything it signed has to verify.
+    """
+
+    CASE = next(c for c in VECTORS["cases"] if c["name"] == "member-by-org-admin")
+    ISSUER = json.loads(_b64(CASE["credential"].split("~")[0].split(".")[1]))["iss"]
+    TRUST_ANCHOR = VECTORS["trustAnchorDid"]
+
+    def _verify_after_rotation(self, did: str, *, keep_old: bool) -> dict:
+        """Verify CASE after *did* listed a new signing key, beside the old one or in its place."""
+        docs = copy.deepcopy(VECTORS["didDocuments"])
+        doc = docs[did]
+        new = {
+            "id": f"{did}#key-rotated",
+            "type": "JsonWebKey",
+            "controller": did,
+            "publicKeyJwk": p256_public_key_to_jwk(generate_p256_keypair()[1]),
+        }
+        if not keep_old:
+            old = next(m for m in doc["verificationMethod"] if "#key-" in m["id"])
+            doc["verificationMethod"].remove(old)
+            doc["assertionMethod"].remove(old["id"])
+        doc["verificationMethod"].insert(0, new)
+        doc["assertionMethod"].insert(0, new["id"])
+        return _run(VECTORS, {**self.CASE, "didDocuments": docs}).to_dict()
+
+    @pytest.mark.parametrize(
+        "did", [ISSUER, TRUST_ANCHOR], ids=["issuer", "trust-anchor"]
+    )
+    def test_a_key_still_listed_keeps_what_it_signed_valid(self, did):
+        assert self._verify_after_rotation(did, keep_old=True) == self.CASE["expected"]
+
+    def test_an_issuer_key_no_longer_listed_fails_its_credentials(self):
+        result = self._verify_after_rotation(self.ISSUER, keep_old=False)
+        assert (result["reason"], result["depth"]) == ("issuer-key-not-found", 0)
+
+    def test_a_trust_anchor_key_no_longer_listed_fails_the_key_log(self):
+        """Every chain ends in the key log, so every chain fails with it."""
+        result = self._verify_after_rotation(self.TRUST_ANCHOR, keep_old=False)
+        assert (result["reason"], result["depth"]) == ("key-log-invalid", 0)
+        assert result["detail"] == "entry 1: credential issuer-key-not-found"
 
 
 class TestPackageExports:

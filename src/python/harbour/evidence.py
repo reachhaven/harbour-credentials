@@ -187,14 +187,15 @@ class TrustAnchorKeys:
     """A replayed trust anchor key log (spec §4.5).
 
     ``credential_jtis`` holds the ``jti`` of every ``credential`` entry,
-    ``bootstrap_jtis`` those the replay accepted under the bootstrap rule (no
-    admin key was active when they were appended); :meth:`keys_at` gives the
-    admin passkeys active at an instant.
+    ``bootstrap_digests`` the :func:`payload_digest` of each credential the
+    replay accepted under the bootstrap rule (no admin key was active when it
+    was appended); :meth:`keys_at` gives the admin passkeys active at an
+    instant.
     """
 
     ops: tuple[tuple[int, str, dict], ...]
     credential_jtis: frozenset[str]
-    bootstrap_jtis: frozenset[str] = frozenset()
+    bootstrap_digests: frozenset[str] = frozenset()
 
     def keys_at(self, t: int) -> dict[str, dict[str, Any]]:
         """``credentialId -> {"sub", "jwk"}`` for every admin passkey active at
@@ -889,7 +890,7 @@ def replay_trust_anchor_key_log(
         raise ValueError("key-log-invalid", "the key log is not an array")
     ops: list[tuple[int, str, dict]] = []
     jtis: set[str] = set()
-    bootstrap_jtis: set[str] = set()
+    bootstrap_digests: set[str] = set()
     owner: dict[str, str] = {}  # credentialId -> sub, over all credential entries
     prev_hash: str | None = None
     prev_at: int | None = None
@@ -929,7 +930,7 @@ def replay_trust_anchor_key_log(
         so_far = TrustAnchorKeys(
             ops=tuple(ops),
             credential_jtis=frozenset(jtis),
-            bootstrap_jtis=frozenset(bootstrap_jtis),
+            bootstrap_digests=frozenset(bootstrap_digests),
         )
         if entry["kind"] == "credential":
             checked = _key_log_credential(material, ta, resolve, vcts, programmes)
@@ -963,7 +964,7 @@ def replay_trust_anchor_key_log(
             except _Fail as err:
                 raise invalid(f"credential evidence: {err.result.reason}") from err
             if bootstrapped:
-                bootstrap_jtis.add(data["jti"])
+                bootstrap_digests.add(payload_digest(payload))
             jtis.add(data["jti"])
             for credential_id in data["authenticators"]:
                 owner[credential_id] = data["sub"]
@@ -1002,7 +1003,7 @@ def replay_trust_anchor_key_log(
     return TrustAnchorKeys(
         ops=tuple(ops),
         credential_jtis=frozenset(jtis),
-        bootstrap_jtis=frozenset(bootstrap_jtis),
+        bootstrap_digests=frozenset(bootstrap_digests),
     )
 
 
@@ -1040,16 +1041,18 @@ def _bootstrap_key(
     while no admin key is active.
 
     A signed credential must be a bootstrap entry of the log (the replay
-    accepted it while no admin key was active). The issuer's pre-signing check
-    has no entry yet; it requires no admin key to be active now either, which
-    is what the entry it is about to append will have to satisfy.
+    accepted it while no admin key was active), matched by payload digest: the
+    issuer picks the ``jti``, so the signing key alone could reuse it. The
+    issuer's pre-signing check has no entry yet; it requires no admin key to be
+    active now either, which is what the entry it is about to append will have
+    to satisfy.
     """
     if p is None or keys:
         return None
     if unsigned:
         if ctx.keys.keys_at(ctx.now):
             return None
-    elif p.get("jti") not in ctx.keys.bootstrap_jtis:
+    elif payload_digest(p) not in ctx.keys.bootstrap_digests:
         return None
     return _own_passkey(e, p, ctx.ta, ctx.member_vcts)
 
