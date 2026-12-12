@@ -327,20 +327,37 @@ const insiderGrowth = (main: string) => {
 const NO_ROTATION_NO_D0 = ["aPasskeyIsRotated", "anotherOrganisationIsRefused"];
 
 /**
- * The stand-ins of the insider modules, with the clock cut to one tick: the original, and the verdicts each record
- * shows (`undefined` until it is run). With one tick `chainInsiderTrustAnchorQuorum` still has 636,927 states without
+ * The stand-ins of the second-admin and insider modules, with the clock cut to one tick: the original, and the
+ * verdicts each record shows (`undefined` until it is run). With one tick `chainInsiderTrustAnchorQuorum` still has 636,927 states without
  * the properties, too many for the explore engine in ten hours, so the pair with and without a second trust anchor
  * approval also has one operator move (`...OneTickOneMove`): one move is all the trust anchor insider's attacks take.
  */
+const ISSUER_BEHIND = ["issuerSignedCredentialsVerify", "everyIssuerCheckedCredentialVerifies"];
+const TA_ALONE = ["trustAnchorAuthorityNeedsActiveAdmin", "approvalsSignedWhileActive", ...ISSUER_BEHIND,
+  "trustAnchorInsiderApprovesNothingAlone"];
 const STAND_INS: Record<string, [string, string[]?, string[]?]> = {
+  chainTwoAdminsOneTick: ["chainTwoAdmins"],
+  // Without rule (b) a removed admin's passkey still approves, endorses and signs removals.
+  chainTwoAdminsNoRuleBOneTick: ["chainTwoAdminsNoRuleB", ["removedOrgAdminApprovesNothingNew", "retiredPasskeyEndorsesNothing",
+    "approvalsSignedWhileActive", "approvalsSignedWithAuthority", "removalsCountExactlyWhenAuthorised", "operatorCredentialsNeedInsider",
+  ], NO_ROTATION_NO_D0],
   chainInsiderNoneOneTick: ["chainInsiderNone", [], NO_ROTATION_NO_D0],
-  chainInsiderOrgAdminOneTick: ["chainInsiderOrgAdmin"],
+  // The insider passkey B0 endorses a successor of B's admin credential with the operator's passkey. Rule (a) retires
+  // B's credential for the verifier, while the issuer, which checks only that B0 speaks, still signs what B0 approves
+  // and carries out B0's removals: the issuer and the verifier disagree (handover 8.29).
+  chainInsiderOrgAdminOneTick: ["chainInsiderOrgAdmin", ["noMemberWithoutOrgAdminPasskey", "removedOrgAdminApprovesNothingNew",
+    "retiredPasskeyEndorsesNothing", "approvalsSignedWhileActive", "issuerSignedCredentialsVerify", "approvalsSignedWithAuthority",
+    "everyIssuerCheckedCredentialVerifies", "removalsCountExactlyWhenAuthorised", "operatorCredentialsNeedInsider",
+  ], NO_ROTATION_NO_D0],
   chainInsiderOtherOrganisationOneTick: ["chainInsiderOtherOrganisation"],
   chainInsiderMemberOneTick: ["chainInsiderMember"],
   chainInsiderMemberNoTargetCheckOneTick: ["chainInsiderMemberNoTargetCheck"],
-  chainInsiderTrustAnchorOneTick: ["chainInsiderTrustAnchor"],
-  chainInsiderTrustAnchorQuorumOneTickOneMove: ["chainInsiderTrustAnchorQuorum"],
-  chainInsiderTrustAnchorOneTickOneMove: ["chainInsiderTrustAnchor"],
+  // One trust anchor admin approves alone; its approval carries an `iat` the operator chose, after A's removal. The
+  // insider's removal of O1's admin counts for the verifier, not for the issuer, which then signs what does not verify.
+  chainInsiderTrustAnchorOneTick: ["chainInsiderTrustAnchor", ["noMemberWithoutOrgAdminPasskey", ...TA_ALONE], NO_ROTATION_NO_D0],
+  // The second approval closes what one trust anchor admin approves alone; the issuer's disagreement stays.
+  chainInsiderTrustAnchorQuorumOneTickOneMove: ["chainInsiderTrustAnchorQuorum", ISSUER_BEHIND, NO_ROTATION_NO_D0],
+  chainInsiderTrustAnchorOneTickOneMove: ["chainInsiderTrustAnchor", TA_ALONE, NO_ROTATION_NO_D0],
 };
 
 const SECOND: Plan[] = [
@@ -535,10 +552,7 @@ const SECOND: Plan[] = [
   ], ["aPasskeyIsRotated"]),
   // Neither finishes at its bounds on the explore engine (handover 8.22, 8.29): a module with the clock cut to one
   // tick stands in for each.
-  ...["chainTwoAdmins", "chainTwoAdminsNoRuleB"].flatMap((main) => [
-    { ...chainAll(main), unfinished: TWO_ADMINS_GROWTH },
-    { ...chainAll(`${main}OneTick`), smallerThan: main },
-  ]),
+  ...["chainTwoAdmins", "chainTwoAdminsNoRuleB"].map((main) => ({ ...chainAll(main), unfinished: TWO_ADMINS_GROWTH })),
   // Without member rotation C1 is never seated, and D0 signs no instruction: Instructions is off.
   chainAll("chainOffboarding", [], NO_ROTATION_NO_D0),
   // Without rule (c) offboarding O1 leaves B's admin credential in force: after A0 revokes O1, the operator has the
