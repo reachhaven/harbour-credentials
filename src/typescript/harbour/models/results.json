@@ -1567,6 +1567,37 @@
       "aRemovedAdminIsSeatedAgain": true
     }
   },
+  "logReplayRemovalJtiOnly": {
+    "fingerprint": "a7f620a1c26092bc",
+    "states": 236939,
+    "transitions": 407271,
+    "depth": 8,
+    "verdicts": {
+      "acceptedLogIsHonest": false,
+      "acceptedLogDropsNothing": false,
+      "acceptedLogIsComplete": false,
+      "acceptedStateIsHonest": false,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": false,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": false,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": false,
+      "unchangedQuorumKeepsLogHonest": false,
+      "loweredQuorumKeepsLogHonest": false,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
   "logReplayPasskey": {
     "fingerprint": "0b97e3689855d45a",
     "states": 44222,
@@ -2226,7 +2257,7 @@
     }
   },
   "chainInsiderMemberOneTick": {
-    "fingerprint": "85d24933ce528e8a",
+    "fingerprint": "7038b0f44feb3354",
     "states": 219069,
     "transitions": 219310,
     "depth": 8,
@@ -2253,7 +2284,8 @@
       "aHolderRevokes": true,
       "anotherOrganisationIsRefused": false,
       "theInsiderRevokesTheirOwnCredential": true,
-      "aForgedCopyIsShown": true
+      "aForgedCopyIsShown": true,
+      "removingAForgedCopyRetiresNobody": true
     }
   },
   "chainInsiderMemberNoTargetCheckOneTick": {
@@ -2377,7 +2409,7 @@
     }
   },
   "chainInsiderMemberJunkCountedOneTick": {
-    "fingerprint": "7ec78a63c25e7842",
+    "fingerprint": "b655a1b84ed75830",
     "states": 219069,
     "transitions": 219310,
     "depth": 8,
@@ -2404,7 +2436,8 @@
       "aHolderRevokes": true,
       "anotherOrganisationIsRefused": false,
       "theInsiderRevokesTheirOwnCredential": true,
-      "aForgedCopyIsShown": true
+      "aForgedCopyIsShown": true,
+      "removingAForgedCopyRetiresNobody": false
     }
   }
 }

@@ -1546,6 +1546,10 @@ module chainInsiderMember {
   observation theInsiderRevokesTheirOwnCredential = instrs.indices().exists(n => instrAccepted(instrs[n]) and evKey(instrs[n].ev) == "C0" and not(creds.indices().exists(i => creds[i].byIssuer and creds[i].sub == "C" and instrs[n].signedAt < creds[i].iat)))
   /// The insider's passkey signs a removal that shows a forged copy.
   observation aForgedCopyIsShown = instrs.indices().exists(n => creds[instrs[n].target].forged and evKey(instrs[n].ev) == "C0")
+  /// The insider's passkey signs the removal of a forged copy, and the real credential it copies stays in force.
+  observation removingAForgedCopyRetiresNobody = instrs.indices().exists(n => evKey(instrs[n].ev) == "C0" and
+    creds[instrs[n].target].forged and creds.indices().exists(j => not(creds[j].forged) and creds[j].jti == instrs[n].jti and
+      creds[j].entry == instrs[n].entry and creds[j].sub != "C" and not(retiredBefore(j, known.v, known.ra, creds.length(), instrs.length()))))
 }
 
 /// Control: `chainInsiderMember` where the verifier does not verify the credential an instruction shows (2.0.0
@@ -1570,6 +1574,10 @@ module chainInsiderMemberJunkCounted {
   observation theInsiderRevokesTheirOwnCredential = instrs.indices().exists(n => instrAccepted(instrs[n]) and evKey(instrs[n].ev) == "C0" and not(creds.indices().exists(i => creds[i].byIssuer and creds[i].sub == "C" and instrs[n].signedAt < creds[i].iat)))
   /// The insider's passkey signs a removal that shows a forged copy.
   observation aForgedCopyIsShown = instrs.indices().exists(n => creds[instrs[n].target].forged and evKey(instrs[n].ev) == "C0")
+  /// The insider's passkey signs the removal of a forged copy, and the real credential it copies stays in force.
+  observation removingAForgedCopyRetiresNobody = instrs.indices().exists(n => evKey(instrs[n].ev) == "C0" and
+    creds[instrs[n].target].forged and creds.indices().exists(j => not(creds[j].forged) and creds[j].jti == instrs[n].jti and
+      creds[j].entry == instrs[n].entry and creds[j].sub != "C" and not(retiredBefore(j, known.v, known.ra, creds.length(), instrs.length()))))
 }
 
 /// Control: `chainCombinedFullRules` without rule (a): a CRSet, the witness and rule (b) alone.
@@ -1671,6 +1679,10 @@ module chainInsiderMemberOneTick {
   observation theInsiderRevokesTheirOwnCredential = instrs.indices().exists(n => instrAccepted(instrs[n]) and evKey(instrs[n].ev) == "C0" and not(creds.indices().exists(i => creds[i].byIssuer and creds[i].sub == "C" and instrs[n].signedAt < creds[i].iat)))
   /// The insider's passkey signs a removal that shows a forged copy.
   observation aForgedCopyIsShown = instrs.indices().exists(n => creds[instrs[n].target].forged and evKey(instrs[n].ev) == "C0")
+  /// The insider's passkey signs the removal of a forged copy, and the real credential it copies stays in force.
+  observation removingAForgedCopyRetiresNobody = instrs.indices().exists(n => evKey(instrs[n].ev) == "C0" and
+    creds[instrs[n].target].forged and creds.indices().exists(j => not(creds[j].forged) and creds[j].jti == instrs[n].jti and
+      creds[j].entry == instrs[n].entry and creds[j].sub != "C" and not(retiredBefore(j, known.v, known.ra, creds.length(), instrs.length()))))
 }
 
 /// Stand-in for `chainInsiderMemberNoTargetCheck`, which does not finish at its bounds: the same module with the clock
@@ -1695,6 +1707,10 @@ module chainInsiderMemberJunkCountedOneTick {
   observation theInsiderRevokesTheirOwnCredential = instrs.indices().exists(n => instrAccepted(instrs[n]) and evKey(instrs[n].ev) == "C0" and not(creds.indices().exists(i => creds[i].byIssuer and creds[i].sub == "C" and instrs[n].signedAt < creds[i].iat)))
   /// The insider's passkey signs a removal that shows a forged copy.
   observation aForgedCopyIsShown = instrs.indices().exists(n => creds[instrs[n].target].forged and evKey(instrs[n].ev) == "C0")
+  /// The insider's passkey signs the removal of a forged copy, and the real credential it copies stays in force.
+  observation removingAForgedCopyRetiresNobody = instrs.indices().exists(n => evKey(instrs[n].ev) == "C0" and
+    creds[instrs[n].target].forged and creds.indices().exists(j => not(creds[j].forged) and creds[j].jti == instrs[n].jti and
+      creds[j].entry == instrs[n].entry and creds[j].sub != "C" and not(retiredBefore(j, known.v, known.ra, creds.length(), instrs.length()))))
 }
 
 /// Stand-in for `chainInsiderTrustAnchor`, which does not finish at its bounds: the same module with the clock cut to

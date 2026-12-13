@@ -476,7 +476,12 @@ const SECOND: Plan[] = [
   ]),
   // Logged once by content: the revocation logged again is refused, and every property holds.
   logAll("logReplayRemoval", []),
-  logAll("logReplayRemovalJtiOnly"),
+  // Only a credential's `jti` is logged once. The revocation logged again after A1 is seated again removes A1, and
+  // the operator re-logs entries at will.
+  logAll("logReplayRemovalJtiOnly", [
+    "acceptedLogIsHonest", "acceptedLogDropsNothing", "acceptedLogIsComplete", "acceptedStateIsHonest", "operatorRemovesNoAdmin",
+    "nothingIsLoggedTwice", "removedAdminApprovesNothingNew", "unchangedQuorumKeepsLogHonest", "loweredQuorumKeepsLogHonest",
+  ]),
   logAll("logReplayRemovalByJti"),
   // One admin, A1, with a second passkey: nobody else is ever seated.
   logAll("logReplayPasskey", [], ["aSecondAdminIsSeated"]),
@@ -576,10 +581,11 @@ const SECOND: Plan[] = [
   // The pair for S50 through RemovalMustVerify (review 3); no chart. It finishes on the probe engine at its bounds,
   // and with one tick it pairs with the stand-in `chainInsiderMemberOneTick`.
   { ...chainAll("chainInsiderMemberJunkCounted"), chart: false },
-  // A removal the verifier counts though it shows no credential that verifies retires C's real credential: what the
-  // issuer signs through it then does not verify.
+  // A removal the verifier counts though it shows no credential that verifies retires a real credential: what the
+  // issuer signs through it then does not verify, and the removal of a forged copy always retires the real one.
   { ...chainAll("chainInsiderMemberJunkCountedOneTick", ["retiredPasskeyEndorsesNothing", "approvalsSignedWhileActive",
-    "issuerSignedCredentialsVerify", "everyIssuerCheckedCredentialVerifies", "removalsCountExactlyWhenAuthorised"], NO_ROTATION_NO_D0), chart: false },
+    "issuerSignedCredentialsVerify", "everyIssuerCheckedCredentialVerifies", "removalsCountExactlyWhenAuthorised"],
+    [...NO_ROTATION_NO_D0, "removingAForgedCopyRetiresNobody"]), chart: false },
   { ...chainAll("chainAll"), unfinished: CHAIN_ALL_GROWTH },
   // Its chart is drawn in no family, so the stand-in is recorded on the probe engine, with several TLC workers: with the
   // clock cut to one tick it still has more than a million states, too many for the one worker of the explore engine.

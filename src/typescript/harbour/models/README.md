@@ -1095,6 +1095,7 @@ Module `chainInsiderMemberJunkCountedOneTick`: 219069 reachable states and 21931
 | An admin of another organisation is refused. | `anotherOrganisationIsRefused` | observation | never reached |
 | The insider's passkey revokes the insider's own credential. | `theInsiderRevokesTheirOwnCredential` | observation | reached |
 | The insider's passkey signs a removal that shows a forged copy. | `aForgedCopyIsShown` | observation | reached |
+| The insider's passkey signs the removal of a forged copy, and the real credential it copies stays in force. | `removingAForgedCopyRetiresNobody` | observation | never reached |
 <!-- mves:end chainInsiderMemberJunkCountedOneTick -->
 
 <!-- mves:begin chainAllOneTick -->

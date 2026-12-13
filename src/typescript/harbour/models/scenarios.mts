@@ -255,7 +255,7 @@ export const SCENARIOS: Scenario[] = [
     title: "A member's passkey signs what the operator shows it: the revocation of a forged copy that names the member as its holder",
     actions: ["chain operatorLogsInstruction", "chain operatorForges"],
     covers: [g("chain", "removalsCountExactlyWhenAuthorised"), g("chain", "instructionNeedsAuthority"),
-      o("chain", "theInsiderRevokesTheirOwnCredential"), o("chain", "aForgedCopyIsShown")] },
+      o("chain", "theInsiderRevokesTheirOwnCredential"), o("chain", "aForgedCopyIsShown"), o("chain", "removingAForgedCopyRetiresNobody")] },
   { id: "S51", chart: ["chain-insider-trust-anchor"], groups: ["ch-insider"], closedBy: ["chain TaQuorum"], needs: { Insiders: "Set(A0)" }, kind: "attack",
     title: "A trust anchor admin's passkey signs what the operator shows it",
     actions: ["chain operatorColludes"],
