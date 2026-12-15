@@ -44,6 +44,7 @@ _EVIDENCE = (
     "Approver",
     "EvidenceChainResult",
     "TrustAnchorKeys",
+    "KeyLogError",
     "payload_digest",
     "evidence_challenge",
     "passkey_vm_id",

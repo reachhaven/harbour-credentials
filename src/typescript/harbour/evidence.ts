@@ -396,7 +396,7 @@ export async function verifyDidSignedJwt(
   try {
     if (parts.length !== 3) throw new Error();
     header = decodeProtectedHeader(jws) as Record<string, unknown>;
-    payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(b64urlDecode(parts[1])));
+    payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(b64urlDecode(parts[1])), jcsNumber);
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error();
   } catch {
     throw new JwsVerificationError("malformed-credential", "not a compact JWS");
@@ -547,6 +547,22 @@ async function verifyAssertionSignature(
     throw new Fail("bad-webauthn-signature", depth, (err as Error).message);
   }
   throw new Fail("unsupported-alg", depth, `${String(jwk.kty)}/${String(jwk.crv)}/${String(jwk.alg)}`);
+}
+
+/** `JSON.parse` reviver: refuse a number with no exact JCS form, as the Python
+ * `json.loads` hooks do: an integer literal outside the safe range, which
+ * `JSON.parse` would round, or a literal that overflows to infinity. */
+function jcsNumber(_key: string, value: unknown, context?: { source?: string }): unknown {
+  if (typeof value !== "number") return value;
+  const source = context?.source;
+  if (!Number.isFinite(value)) throw new RangeError(`number ${String(source)} overflows`);
+  // An engine without JSON.parse source access cannot tell `1e300` from an
+  // integer literal, so it refuses every integer value outside the safe range.
+  const integer = source === undefined ? Number.isInteger(value) : /^-?\d+$/.test(source);
+  if (integer && !Number.isSafeInteger(value)) {
+    throw new RangeError(`integer ${String(source ?? value)} is outside the safe range`);
+  }
+  return value;
 }
 
 // --- the chain (spec §4) ----------------------------------------------------
@@ -849,7 +865,12 @@ export async function replayTrustAnchorKeyLog(
   const rp = readRelyingParty(taDoc);
   if (!rp) throw new KeyLogError("trust anchor document has no relying party service");
   // Every logged credential is issued by the trust anchor: one document.
-  const resolve: ResolveDid = async (did) => (did === ta ? structuredClone(taDoc) : options.resolveDid(did));
+  // Every logged credential is issued by the trust anchor: one document. Any
+  // other DID comes from the untrusted log and is never resolved.
+  const resolve: ResolveDid = async (did) => {
+    if (did !== ta) throw new Error(`${did} is not the trust anchor`);
+    return structuredClone(taDoc);
+  };
 
   if (!Array.isArray(entries)) throw new KeyLogError("the key log is not an array");
   const ops: KeyLogOp[] = [];
@@ -1026,7 +1047,7 @@ function challengeFor(payload: Payload, e: HavenWebAuthnEvidence, depth: number,
     return evidenceChallenge(payload, e.merklePath, { maxPathLength });
   } catch (err) {
     if (err instanceof MerklePathError) throw new Fail("malformed-evidence", depth, err.message);
-    throw err;
+    throw new Fail("malformed-credential", depth, "the payload cannot be canonicalised");
   }
 }
 

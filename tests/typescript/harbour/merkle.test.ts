@@ -119,6 +119,18 @@ describe("fold", () => {
   });
 });
 
+describe("buildBatch and the path bound (§5.2)", () => {
+  const payloads = (n: number) => Array.from({ length: n }, (_, i) => ({ i }));
+  const longest = (paths: unknown[][]) => Math.max(...paths.map((p) => p.length));
+  it("builds only what a verifier with that bound accepts", () => {
+    expect(longest(buildBatch(payloads(4), 2).paths)).toBe(2);
+    expect(() => buildBatch(payloads(5), 2)).toThrow(MerklePathError);
+    expect(longest(buildBatch(payloads(5), 3).paths)).toBe(3);
+    expect(() => buildBatch(payloads(2 ** DEFAULT_MAX_PATH_LENGTH + 1))).toThrow(MerklePathError);
+    expect(() => buildBatch(payloads(4), -1)).toThrow(RangeError);
+  });
+});
+
 describe("known answers shared with Python", () => {
   for (const v of VECTORS) {
     it(v.name, () => {

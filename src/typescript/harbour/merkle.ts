@@ -126,6 +126,12 @@ export function inclusionPath(
   return path;
 }
 
+function checkMaxPathLength(maxPathLength: number): void {
+  if (!Number.isSafeInteger(maxPathLength) || maxPathLength < 0) {
+    throw new RangeError(`maxPathLength must be a non-negative integer, not ${String(maxPathLength)}`);
+  }
+}
+
 /**
  * Fold `leaf` up `path` and return the root it commits to. An absent path
  * (`undefined` or `null`) or `[]` is the path of a batch of one. Throws
@@ -137,9 +143,7 @@ export function foldPath(
   path: unknown,
   maxPathLength: number = DEFAULT_MAX_PATH_LENGTH,
 ): Uint8Array {
-  if (!Number.isSafeInteger(maxPathLength) || maxPathLength < 0) {
-    throw new RangeError(`maxPathLength must be a non-negative integer, not ${String(maxPathLength)}`);
-  }
+  checkMaxPathLength(maxPathLength);
   if (path === undefined || path === null) return leaf;
   if (!Array.isArray(path)) throw new MerklePathError("merklePath must be a list");
   if (path.length > maxPathLength) {
@@ -184,12 +188,23 @@ export function verifyInclusion(
   return folded.length === root.length && timingSafeEqual(folded, root);
 }
 
-/** The challenge (b64url root) and every `merklePath` for a batch of payloads. */
-export function buildBatch(payloads: Record<string, unknown>[]): {
+/** The challenge (b64url root) and every `merklePath` for a batch of payloads.
+ * Throws `MerklePathError` when a path would be longer than `maxPathLength`,
+ * which a verifier with that bound rejects (§5.2): raise it only for verifiers
+ * that raise theirs. */
+export function buildBatch(
+  payloads: Record<string, unknown>[],
+  maxPathLength: number = DEFAULT_MAX_PATH_LENGTH,
+): {
   challenge: string;
   leaves: string[];
   paths: MerklePathElement[][];
 } {
+  checkMaxPathLength(maxPathLength);
+  const depth = payloads.length > 1 ? 32 - Math.clz32(payloads.length - 1) : 0;
+  if (depth > maxPathLength) {
+    throw new MerklePathError(`a batch of ${payloads.length} payloads needs paths longer than ${maxPathLength}`);
+  }
   const leaves = payloads.map(payloadDigestBytes);
   return {
     challenge: b64urlEncode(merkleRoot(leaves)),

@@ -152,6 +152,17 @@ def inclusion_path(leaves: list[bytes], index: int) -> list[dict[str, str]]:
     return path
 
 
+def _check_max_path_length(max_path_length: Any) -> None:
+    if (
+        isinstance(max_path_length, bool)
+        or not isinstance(max_path_length, int)
+        or max_path_length < 0
+    ):
+        raise ValueError(
+            f"max_path_length must be a non-negative integer, not {max_path_length!r}"
+        )
+
+
 def fold_path(
     leaf: bytes, path: Any, max_path_length: int = DEFAULT_MAX_PATH_LENGTH
 ) -> bytes:
@@ -163,14 +174,7 @@ def fold_path(
     "position": "left"|"right"}``, and :class:`ValueError` when
     *max_path_length* is not a non-negative integer.
     """
-    if (
-        isinstance(max_path_length, bool)
-        or not isinstance(max_path_length, int)
-        or max_path_length < 0
-    ):
-        raise ValueError(
-            f"max_path_length must be a non-negative integer, not {max_path_length!r}"
-        )
+    _check_max_path_length(max_path_length)
     if path is None:
         return leaf
     if not isinstance(path, list):
@@ -210,14 +214,26 @@ def verify_inclusion(
         return False
 
 
-def build_batch(payloads: list[dict[str, Any]]) -> dict[str, Any]:
+def build_batch(
+    payloads: list[dict[str, Any]], max_path_length: int = DEFAULT_MAX_PATH_LENGTH
+) -> dict[str, Any]:
     """Compute the challenge and every ``merklePath`` for a batch of payloads.
 
     Returns ``{"challenge": <b64url root>, "leaves": [<b64url>, ...],
     "paths": [[{hash, position}, ...], ...]}`` with ``leaves[i]`` and
     ``paths[i]`` aligned to ``payloads[i]``. ``challenge`` is what the approver's
     passkey signs (``clientDataJSON.challenge``).
+
+    Raises :class:`MerklePathError` when a path would be longer than
+    *max_path_length*, which a verifier with that bound rejects (§5.2): raise
+    it only for verifiers that raise theirs.
     """
+    _check_max_path_length(max_path_length)
+    if max(len(payloads) - 1, 0).bit_length() > max_path_length:
+        raise MerklePathError(
+            f"a batch of {len(payloads)} payloads needs paths longer than "
+            f"{max_path_length}"
+        )
     leaves = [payload_digest_bytes(p) for p in payloads]
     return {
         "challenge": b64url_encode(merkle_root(leaves)),
@@ -258,11 +274,21 @@ Examples:
   python -m harbour.merkle batch payloads.json   # challenge, leaves and paths
         """,
     )
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("file", help="JSON payload or list of payloads")
+    common.add_argument(
+        "--max-path-length",
+        type=int,
+        default=DEFAULT_MAX_PATH_LENGTH,
+        help="the verifiers' path bound (default %(default)s, §5.2)",
+    )
     sub = parser.add_subparsers(dest="command", help="Available commands")
-    root_p = sub.add_parser("root", help="Print the base64url challenge (Merkle root)")
-    root_p.add_argument("file", help="JSON payload or list of payloads")
-    batch_p = sub.add_parser("batch", help="Print challenge, leaves and all paths")
-    batch_p.add_argument("file", help="JSON payload or list of payloads")
+    sub.add_parser(
+        "root", parents=[common], help="Print the base64url challenge (Merkle root)"
+    )
+    sub.add_parser(
+        "batch", parents=[common], help="Print challenge, leaves and all paths"
+    )
 
     args = parser.parse_args()
     if args.command is None:
@@ -270,10 +296,14 @@ Examples:
         sys.exit(0)
 
     payloads = _load_payloads(Path(args.file))
+    try:
+        batch = build_batch(payloads, args.max_path_length)
+    except ValueError as err:
+        parser.error(str(err))
     if args.command == "root":
-        print(build_batch(payloads)["challenge"])
+        print(batch["challenge"])
     elif args.command == "batch":
-        print(json.dumps(build_batch(payloads), indent=2))
+        print(json.dumps(batch, indent=2))
 
 
 if __name__ == "__main__":

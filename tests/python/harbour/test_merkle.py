@@ -148,6 +148,24 @@ class TestBatch:
         assert batch["challenge"] == b64url_encode(payload_digest_bytes(payload))
         assert batch["paths"] == [[]]
 
+    def test_batch_within_the_path_bound(self):
+        """A batch verifies only where its paths fit the verifier's bound (§5.2)."""
+
+        def payloads(n):
+            return [{"i": i} for i in range(n)]
+
+        def longest(batch):
+            return max(map(len, batch["paths"]))
+
+        assert longest(build_batch(payloads(4), 2)) == 2
+        with pytest.raises(MerklePathError, match="5 payloads"):
+            build_batch(payloads(5), 2)
+        assert longest(build_batch(payloads(5), 3)) == 3
+        with pytest.raises(MerklePathError):
+            build_batch(payloads(2**DEFAULT_MAX_PATH_LENGTH + 1))
+        with pytest.raises(ValueError, match="max_path_length"):
+            build_batch(payloads(4), -1)
+
     def test_batch_aligns_leaves_and_paths(self):
         payloads = [{"n": i} for i in range(5)]
         batch = build_batch(payloads)

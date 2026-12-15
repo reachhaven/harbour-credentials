@@ -32,6 +32,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import math
 import re
 import sys
 import time
@@ -70,6 +71,7 @@ __all__ = [
     "Approver",
     "EvidenceChainResult",
     "TrustAnchorKeys",
+    "KeyLogError",
     "payload_digest",
     "evidence_challenge",
     "passkey_vm_id",
@@ -170,6 +172,22 @@ class EvidenceChainResult:
         if self.detail is not None:
             out["detail"] = self.detail
         return out
+
+
+class KeyLogError(ValueError):
+    """Raised by :func:`replay_trust_anchor_key_log`; ``reason`` is ``key-log-invalid``.
+
+    ``args`` stay ``("key-log-invalid", detail)``, as for a bare ``ValueError``.
+    """
+
+    reason = "key-log-invalid"
+
+    def __init__(self, detail: str):
+        super().__init__(self.reason, detail)
+        self.detail = detail
+
+    def __reduce__(self):
+        return type(self), (self.detail,), self.__dict__
 
 
 class _Fail(Exception):
@@ -483,7 +501,12 @@ def verify_did_signed_jwt(
         if len(parts) != 3:
             raise ValueError
         header = json.loads(b64url_decode(parts[0]), parse_constant=_reject_constant)
-        payload = json.loads(b64url_decode(parts[1]), parse_constant=_reject_constant)
+        payload = json.loads(
+            b64url_decode(parts[1]),
+            parse_constant=_reject_constant,
+            parse_int=_safe_int,
+            parse_float=_finite_float,
+        )
         if not isinstance(header, dict) or not isinstance(payload, dict):
             raise ValueError
     except ValueError as e:
@@ -642,6 +665,23 @@ def _reject_constant(name: str) -> Any:
     """``json.loads`` hook: ``NaN`` and ``Infinity`` are not JSON (RFC 8259 §6)
     and have no JCS form. ``JSON.parse`` rejects them, so this side must too."""
     raise ValueError(f"non-finite JSON constant {name}")
+
+
+def _safe_int(text: str) -> int:
+    """``json.loads`` hook: an integer beyond the safe range has no exact JCS
+    form, and ``JSON.parse`` rounds it, so both runtimes refuse it here."""
+    value = int(text)
+    if abs(value) > _MAX_SAFE_INTEGER:
+        raise ValueError(f"integer {text} is outside the safe range")
+    return value
+
+
+def _finite_float(text: str) -> float:
+    """``json.loads`` hook: a number that overflows to infinity has no JCS form."""
+    value = float(text)
+    if math.isinf(value):
+        raise ValueError(f"number {text} overflows")
+    return value
 
 
 def _parse_evidence(e: Any, depth: int) -> dict:
@@ -863,7 +903,7 @@ def replay_trust_anchor_key_log(
     replay consults. A logged credential's ``memberOf`` entries are the trust
     anchor DID or one of *programme_dids*.
 
-    Raises ``ValueError("key-log-invalid", detail)`` on the first violation.
+    Raises :class:`KeyLogError` on the first violation.
     """
     _check_bound("max_path_length", max_path_length)
     vcts = tuple(MEMBER_VCTS if member_vcts is None else member_vcts)
@@ -876,16 +916,17 @@ def replay_trust_anchor_key_log(
     )
     rp = _read_relying_party(ta_doc)
     if rp is None:
-        raise ValueError(
-            "key-log-invalid", "trust anchor document has no relying party service"
-        )
+        raise KeyLogError("trust anchor document has no relying party service")
 
     def resolve(did: str) -> dict:
         # Every logged credential is issued by the trust anchor: one document.
-        return json.loads(json.dumps(ta_doc)) if did == ta else resolve_did(did)
+        # Any other DID comes from the untrusted log and is never resolved.
+        if did != ta:
+            raise ValueError(f"{did} is not the trust anchor")
+        return json.loads(json.dumps(ta_doc))
 
     if not isinstance(entries, list):
-        raise ValueError("key-log-invalid", "the key log is not an array")
+        raise KeyLogError("the key log is not an array")
     ops: list[tuple[int, str, dict]] = []
     jtis: set[str] = set()
     bootstrap_digests: set[str] = set()
@@ -894,8 +935,8 @@ def replay_trust_anchor_key_log(
     prev_at: int | None = None
     for i, entry in enumerate(entries):
 
-        def invalid(detail: str, i: int = i) -> ValueError:
-            return ValueError("key-log-invalid", f"entry {i + 1}: {detail}")
+        def invalid(detail: str, i: int = i) -> KeyLogError:
+            return KeyLogError(f"entry {i + 1}: {detail}")
 
         if (
             not isinstance(entry, dict)
@@ -1058,8 +1099,10 @@ def _challenge(payload: dict, e: dict, depth: int, max_path_length: int) -> str:
         )
     except MerklePathError as err:
         raise _Fail("malformed-evidence", depth, str(err)) from err
-    except ValueError as err:  # a payload value with no JCS form
-        raise _Fail("malformed-credential", depth, str(err)) from err
+    except (ValueError, RecursionError) as err:  # a cyclic payload recurses
+        raise _Fail(
+            "malformed-credential", depth, "the payload cannot be canonicalised"
+        ) from err
 
 
 def _verify_issuer_jwt(token: str, resolve_did: ResolveDid, depth: int) -> dict:
