@@ -1258,8 +1258,10 @@ Each property of these scenarios, in the modules that check it with the constant
 `chainOffboardingNoRuleC`.
 
 - **The attack.** An admin of an offboarded organisation approves a new member (S48).
-- **Today.** Nothing. A revocation of O1's organisation credential leaves its admins' and members' credentials as
-  they are, and a verifier of a member chain never sees the organisation credential.
+- **Today.** Nothing a verifier checks. A revocation of O1's organisation credential leaves its admins' and members'
+  credentials as they are, and a verifier of a member chain never sees the organisation credential. §4.3
+  "Offboarding" asks that an offboarding revoke them all with it, and asks the issuer and the revocation registry
+  operator to refuse to act through them afterwards. An operator that skips this is not stopped.
 - **The design adds.** Rule (c): a witnessed revocation of O1's organisation credential retires O1's approver
   credentials for what the witness logs after it (`OrgRemovalRetires`). The logged removal must itself record that
   its target is the organisation credential of O1.
@@ -1947,6 +1949,13 @@ A receipt over the payload digest, obtained before signing and placed in `eviden
     It does not meet the assumption that honest writes reach the witness.
   - *An independent log that receives every write*, with tlog-witnesses cosigning its checkpoints. It meets the
     assumption, and it is a new party.
+  - *A public chain that orders the log heads*, such as Base, where the `did:ethr` identifiers of ADR-005 live.
+    ASCS-eV/on-chain-ssi, which this design follows, gets its order this way on Tezos Etherlink. Anyone can submit a
+    transaction, so an author reaches it without the operator ([Q5](#q5)), and the block orders every write. Only
+    digests and log heads may go there, since everything on it is public for good (§2). Every verifier then needs access
+    to the chain, which the `did:web` parties of this spec (§2) do not need today. Base has a single sequencer, and its
+    fallback to inclusion through Ethereum takes hours (not checked). Not modelled: the model's witness is an abstract
+    sequencer.
 
 ##### Recommendation of this analysis, for you to decide
 
@@ -2029,7 +2038,13 @@ Step 5.1 only.
   A's approver credential, removing A from the key log leaves that credential in force, and the operator approves
   its own admin of O1 with the removed A0 (`trustAnchorAuthorityNeedsActiveAdmin` breaks). That a removal in the key
   log does not touch the approver credential follows from §4.3 step 7.
-- **Cost.** A breaking change to §4.3 step 7 and to `_is_ta_admin` and `isTaAdmin`.
+- **Cost.** A breaking change to §4.3 step 7 and to `_is_ta_admin` and `isTaAdmin`. The instruction check needs the
+  same change: it accepts "an admin of the target's issuer", which an approver credential of the trust anchor meets
+  for every credential the trust anchor issued. Without it, a trust anchor admin removed from the key log still
+  revokes an organisation credential through their old approver credential (§4.3, "For an instruction", step 6;
+  `_check_instruction_authority` and its TypeScript twin). The vector `key-log-bootstrap-jti-reused-approver` then
+  fails at depth 0 before the bootstrap check it exists for, so it must be rebuilt on an instruction or an
+  endorsement.
 
 <a id="q23"></a>
 
@@ -2078,9 +2093,10 @@ Rules (a) and (b), with the witness.
 
 - **Decide** whether the honest issuer treats a member's passkey as speaking for its role after a trust anchor admin
   has offboarded the member's organisation. Rule (c) makes the verifier refuse every approval through a credential of
-  that organisation that the witness logged after the offboarding. The issuer's duties in §4.3 "Before signing" check
+  that organisation that the witness logged after the offboarding. The issuer's duty in §4.3 "Before signing" checks
   that the approver credentials of a chain are unrevoked, and a member chain does not hold the organisation
-  credential.
+  credential. §4.3 "Offboarding" now also asks the issuer, and the revocation registry operator for an instruction, to
+  check the organisation credential, which is the first option below for the spec. The model does not have it yet.
 - **Found in** `chainAllOneTick`, the only module that combines offboarding with member rotation and a holder's own
   revocation. After A0 offboards O1, the honest issuer endorses member C's new passkey and treats C's revocation of
   their own credential as authorised. The verifier refuses both by rule (c). So `issuerSignedCredentialsVerify`,
@@ -2414,8 +2430,9 @@ This analysis makes no recommendation here, because the models do not cover DID 
   Commit 0494447 extended the same form to the `id` of the new `credentialStatus` entries that an endorsement may
   carry (§4.3 step 7), and both checks enforce it there too.
 - **Decide** whether to keep that form. VCDM 2.0 §4.10 says the `id` of a `credentialStatus` entry is optional and,
-  if present, MUST be a URL (`docs/specs/references/vc-data-model-2.0.md`). The LinkML schema cites the same rule
-  (`linkml/harbour-core-credential.yaml`). Its class `CRSetEntry` has no `id`. It names its entry by `statusIndex`,
+  if present, MUST be a URL (`docs/specs/references/vc-data-model-2.0.md`). The credentials of this spec are
+  `dc+sd-jwt` (§2), and SD-JWT VC does not use VCDM (`docs/specs/references/sd-jwt-vc.md`), so that rule does not
+  bind them directly. The LinkML schema cites it for its own credentials (`linkml/harbour-core-credential.yaml`). Its class `CRSetEntry` has no `id`. It names its entry by `statusIndex`,
   and its optional `statusId` (`harbour:statusId`, range `uri`) stands in for `id`, under another name and as a URL.
   A `0x` value has no scheme, so it is not an absolute URL. An endorsement with a new entry therefore cannot carry an
   entry shaped by the LinkML schema. The key differs, and the hex value is no URL. This is a standards question
@@ -2430,9 +2447,10 @@ This analysis makes no recommendation here, because the models do not cover DID 
 Move the hex value to its own property, with `id` absent or a URL, in line with the LinkML schema. This reverses the
 form that 249b45c chose for an instruction's `entry` and that 0494447 extended to new status entries.
 
-- **Basis.** The standards text and the schema. Not modelled.
-- **Cost.** A breaking change to §3 (`entry`), §4.3 step 4 of "For an instruction" and step 7, both verifiers and
-  the test vectors.
+- **Basis.** Consistency with the project's LinkML schema, which follows VCDM 2.0. Not modelled.
+- **Cost.** A breaking change to §3 (`entry`), §4.3 step 4 of "For an instruction" and step 7, both verifiers, the
+  target match of an instruction, and every test vector, because the generator gives every credential a `0x` status
+  `id`.
 
 ## Spec changes the combined design implies
 
@@ -2446,6 +2464,10 @@ both runtimes, and the model constant of each change.
   holder's passkey can endorse a successor dated into the revoked credential's window.
 - §2 says that a signing key stays listed under `assertionMethod` while anything it signed must verify, and that
   retiring a signing key is open (§7).
+- §4.3 "Offboarding" asks an offboarding to revoke every admin and member credential of the organisation with its
+  organisation credential. It asks the issuer before it signs a credential, and the revocation registry operator before
+  it acts on an instruction, to check the organisation credential when the approval went through an approver
+  credential of that organisation. Both bind an honest operator only. Against a dishonest one, rule (c) is needed.
 
 ### Changes of the design
 
