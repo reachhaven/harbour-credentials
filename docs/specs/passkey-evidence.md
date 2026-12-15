@@ -404,6 +404,16 @@ decision that was already checked. The issuer MUST also check the current
 revocation status of every approver credential in the chain and MUST NOT sign
 when one of them is revoked; chain verification does not do this (step 5.2).
 
+**Offboarding.** A chain through a member or admin credential does not contain
+the organisation credential, so revoking the organisation credential alone
+stops nothing that a verifier checks. An offboarding MUST therefore revoke
+every admin and member credential of the organisation with its organisation
+credential; a trust anchor admin can approve these revocations in batches
+(§5) of up to 1024 under the default path bound (§5.2). Before an issuer signs
+a credential, or the revocation registry operator acts on an instruction, that
+was approved through an approver credential of an organisation, it MUST also
+check that the organisation credential is unrevoked.
+
 ### 4.4 Failure reasons
 
 Implementations report the first failing check with one of these reasons, so
