@@ -174,9 +174,13 @@ def inclusion_path(leaves: list[bytes], index: int) -> list[dict[str, str]]:
     """
     if not 0 <= index < len(leaves):
         raise IndexError(f"leaf index {index} out of range for batch of {len(leaves)}")
+    return _path(_build_levels(leaves), index)
+
+
+def _path(levels: list[list[bytes]], index: int) -> list[dict[str, str]]:
     path: list[dict[str, str]] = []
     idx = index
-    for level in _build_levels(leaves)[:-1]:
+    for level in levels[:-1]:
         if idx % 2 == 0:
             if idx + 1 < len(level):
                 path.append(
@@ -272,10 +276,11 @@ def build_batch(
             f"{max_path_length}"
         )
     leaves = [payload_digest_bytes(p) for p in payloads]
+    levels = _build_levels(leaves)
     return {
-        "challenge": b64url_encode(merkle_root(leaves)),
+        "challenge": b64url_encode(levels[-1][0]),
         "leaves": [b64url_encode(leaf) for leaf in leaves],
-        "paths": [inclusion_path(leaves, i) for i in range(len(leaves))],
+        "paths": [_path(levels, i) for i in range(len(leaves))],
     }
 
 

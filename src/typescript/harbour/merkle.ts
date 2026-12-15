@@ -133,7 +133,10 @@ export function inclusionPath(
       `leaf index ${index} out of range for batch of ${leaves.length}`,
     );
   }
-  const levels = buildLevels(leaves);
+  return pathFromLevels(buildLevels(leaves), index);
+}
+
+function pathFromLevels(levels: Uint8Array[][], index: number): MerklePathElement[] {
   const path: MerklePathElement[] = [];
   let idx = index;
   for (const level of levels.slice(0, -1)) {
@@ -229,9 +232,10 @@ export function buildBatch(
     throw new MerklePathError(`a batch of ${payloads.length} payloads needs paths longer than ${maxPathLength}`);
   }
   const leaves = payloads.map(payloadDigestBytes);
+  const levels = buildLevels(leaves);
   return {
-    challenge: b64urlEncode(merkleRoot(leaves)),
+    challenge: b64urlEncode(levels[levels.length - 1][0]),
     leaves: leaves.map(b64urlEncode),
-    paths: leaves.map((_, i) => inclusionPath(leaves, i)),
+    paths: leaves.map((_, i) => pathFromLevels(levels, i)),
   };
 }
