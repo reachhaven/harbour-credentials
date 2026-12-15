@@ -186,15 +186,13 @@ class _Fail(Exception):
 class TrustAnchorKeys:
     """A replayed trust anchor key log (spec §4.5).
 
-    ``credential_jtis`` holds the ``jti`` of every ``credential`` entry,
-    ``bootstrap_digests`` the :func:`payload_digest` of each credential the
-    replay accepted under the bootstrap rule (no admin key was active when it
-    was appended); :meth:`keys_at` gives the admin passkeys active at an
+    ``bootstrap_digests`` holds the :func:`payload_digest` of each credential
+    the replay accepted under the bootstrap rule (no admin key was active when
+    it was appended); :meth:`keys_at` gives the admin passkeys active at an
     instant.
     """
 
     ops: tuple[tuple[int, str, dict], ...]
-    credential_jtis: frozenset[str]
     bootstrap_digests: frozenset[str] = frozenset()
 
     def keys_at(self, t: int) -> dict[str, dict[str, Any]]:
@@ -655,7 +653,7 @@ def _parse_evidence(e: Any, depth: int) -> dict:
         and e["version"] == 1
         and e.get("kind") in ("approval", "endorsement")
         and all(
-            isinstance(e.get(k), str) and _B64URL_NONEMPTY.match(e[k])
+            isinstance(e.get(k), str) and _B64URL_NONEMPTY.fullmatch(e[k])
             for k in (
                 "credentialId",
                 "authenticatorData",
@@ -681,9 +679,9 @@ def _parse_instruction(instruction: Any) -> dict:
         and instruction.get("type") in INSTRUCTION_TYPES
         and _is_str(instruction.get("tenant"))
         and isinstance(instruction.get("credential"), str)
-        and _URN_UUID.match(instruction["credential"])
+        and _URN_UUID.fullmatch(instruction["credential"])
         and isinstance(instruction.get("entry"), str)
-        and _CRSET_ENTRY_ID.match(instruction["entry"])
+        and _CRSET_ENTRY_ID.fullmatch(instruction["entry"])
         and _is_str(instruction.get("actor"))
         and _is_int(instruction.get("issuedAt"))
         and _is_str(instruction.get("nonce"))
@@ -928,9 +926,7 @@ def replay_trust_anchor_key_log(
         # The admins seated by the entries before this one decide who may
         # have approved it.
         so_far = TrustAnchorKeys(
-            ops=tuple(ops),
-            credential_jtis=frozenset(jtis),
-            bootstrap_digests=frozenset(bootstrap_digests),
+            ops=tuple(ops), bootstrap_digests=frozenset(bootstrap_digests)
         )
         if entry["kind"] == "credential":
             checked = _key_log_credential(material, ta, resolve, vcts, programmes)
@@ -1001,9 +997,7 @@ def replay_trust_anchor_key_log(
         ops.append((at, entry["kind"], data))
         prev_hash, prev_at = entry["hash"], at
     return TrustAnchorKeys(
-        ops=tuple(ops),
-        credential_jtis=frozenset(jtis),
-        bootstrap_digests=frozenset(bootstrap_digests),
+        ops=tuple(ops), bootstrap_digests=frozenset(bootstrap_digests)
     )
 
 
@@ -1246,8 +1240,9 @@ def _check_authority(p: dict, e: dict, approver: dict, ctx: _Ctx, depth: int) ->
 
 def _status_carried(ac: dict, p: dict) -> bool:
     """Spec §4.3 step 7: an endorsement keeps ``AC.credentialStatus`` or
-    replaces it with a non-empty array of well-formed CRSet entries of the
-    operators ``AC``'s entries name."""
+    replaces it with a non-empty array of well-formed CRSet entries, each with
+    the ``type``, ``statusPurpose`` and ``statusServiceOperator`` of one of
+    ``AC``'s entries."""
     if ("credentialStatus" in ac) == ("credentialStatus" in p) and canonical_json(
         ac.get("credentialStatus")
     ) == canonical_json(p.get("credentialStatus")):
@@ -1255,18 +1250,21 @@ def _status_carried(ac: dict, p: dict) -> bool:
     old, new = ac.get("credentialStatus"), p.get("credentialStatus")
     if not isinstance(old, list) or not isinstance(new, list) or not new:
         return False
-    operators = {
-        s["statusServiceOperator"]
-        for s in old
-        if isinstance(s, dict) and _is_str(s.get("statusServiceOperator"))
-    }
+    kept = {_status_kind(s) for s in old if isinstance(s, dict)}
     return all(
         isinstance(s, dict)
         and isinstance(s.get("id"), str)
-        and _CRSET_ENTRY_ID.match(s["id"]) is not None
+        and _CRSET_ENTRY_ID.fullmatch(s["id"]) is not None
         and _is_str(s.get("statusServiceOperator"))
-        and s["statusServiceOperator"] in operators
+        and _status_kind(s) in kept
         for s in new
+    )
+
+
+def _status_kind(s: dict) -> str:
+    """What a reissued status entry keeps of the entry it replaces."""
+    return canonical_json(
+        [s.get("type"), s.get("statusPurpose"), s.get("statusServiceOperator")]
     )
 
 
@@ -1328,6 +1326,15 @@ def _verify_payload_chain(
     return approvers
 
 
+def _check_options(now: int | None, max_depth: int, max_path_length: int) -> None:
+    """Spec §4.3: a bad numeric option is a usage error, raised before
+    anything is verified."""
+    _check_bound("max_depth", max_depth)
+    _check_bound("max_path_length", max_path_length)
+    if now is not None:
+        _check_bound("now", now)
+
+
 def _context(
     resolve_did: ResolveDid,
     resolve_key_log: ResolveKeyLog,
@@ -1339,10 +1346,7 @@ def _context(
     programme_dids: Iterable[str],
     max_path_length: int,
 ) -> _Ctx:
-    _check_bound("max_depth", max_depth)
-    _check_bound("max_path_length", max_path_length)
-    if now is not None:
-        _check_bound("now", now)
+    now = int(time.time()) if now is None else now
     programme_dids = frozenset(programme_dids)
     try:
         ta_doc = _resolve_exact(resolve_did, trust_anchor_did)
@@ -1374,12 +1378,16 @@ def _context(
             else f"{type(err).__name__}: {err}"
         )
         raise _Fail("key-log-invalid", 0, detail) from err
+    # The replay checked that `at` never decreases. An entry dated later than
+    # now could not have been appended yet, and would seat its own approver.
+    if entries and entries[-1]["at"] > now + _CLOCK_SKEW_SECONDS:
+        raise _Fail("key-log-invalid", 0, "an entry is dated after now")
     return _Ctx(
         resolve_did=resolve_did,
         ta=trust_anchor_did,
         ta_doc=ta_doc,
         keys=keys,
-        now=int(time.time()) if now is None else now,
+        now=now,
         max_depth=max_depth,
         member_vcts=vcts,
         organisation_vcts=tuple(
@@ -1415,6 +1423,7 @@ def verify_evidence_chain(
     per assertion. Raises :class:`ValueError` when *max_depth*, *now* or
     *max_path_length* is not a non-negative integer.
     """
+    _check_options(now, max_depth, max_path_length)
     try:
         ctx = _context(
             resolve_did,
@@ -1453,6 +1462,7 @@ def verify_evidence_for_payload(
     *payload* (without an ``evidence`` member), with the approver credential's
     own chain verified. Same result as :func:`verify_evidence_chain` once the
     payload is signed with ``evidence: [evidence]``."""
+    _check_options(now, max_depth, max_path_length)
     if "evidence" in payload:
         return EvidenceChainResult(
             ok=False,
@@ -1523,12 +1533,11 @@ def verify_instruction_evidence(
     approver credential's chain is verified up to the trust anchor.
     *nonce_seen* is called last, once every other check passed; when it
     returns true the result is ``nonce-replayed``. Without it, replay is not
-    checked. Raises :class:`ValueError` when *max_age*, *max_depth* or *now* is
-    not a non-negative integer.
+    checked. Raises :class:`ValueError` when *max_age*, *max_depth*, *now* or
+    *max_path_length* is not a non-negative integer.
     """
     _check_bound("max_age", max_age)
-    if now is not None:
-        _check_bound("now", now)
+    _check_options(now, max_depth, max_path_length)
     try:
         instr = _parse_instruction(instruction)
         e = _parse_evidence(evidence, 0)

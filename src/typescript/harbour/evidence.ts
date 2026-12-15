@@ -645,15 +645,14 @@ type KeyLogOp =
   | { at: number; kind: "passkey_revoked"; sub: string; credentialId: string };
 
 /**
- * A replayed trust anchor key log. `credentialJtis` holds the `jti` of every
- * `credential` entry, `bootstrapDigests` the `payloadDigest` of each credential
- * the replay accepted under the bootstrap rule (no admin key was active when it
- * was appended); `keysAt` gives the admin passkeys active at an instant.
+ * A replayed trust anchor key log. `bootstrapDigests` holds the `payloadDigest`
+ * of each credential the replay accepted under the bootstrap rule (no admin key
+ * was active when it was appended); `keysAt` gives the admin passkeys active at
+ * an instant.
  */
 export class TrustAnchorKeys {
   constructor(
     private readonly ops: readonly KeyLogOp[],
-    readonly credentialJtis: ReadonlySet<string>,
     readonly bootstrapDigests: ReadonlySet<string> = new Set(),
   ) {}
 
@@ -886,7 +885,7 @@ export async function replayTrustAnchorKeyLog(
     const at = entry.at;
     const material = entry.material;
     // The admins seated by the entries before this one decide who may have approved it.
-    const soFar = new TrustAnchorKeys([...ops], new Set(jtis), new Set(bootstrapDigests));
+    const soFar = new TrustAnchorKeys([...ops], new Set(bootstrapDigests));
     if (entry.kind === "credential") {
       const checked = await keyLogCredential(material, ta, resolve, memberVcts, programmeDids);
       if (typeof checked === "string") throw invalid(checked);
@@ -952,7 +951,7 @@ export async function replayTrustAnchorKeyLog(
     prevHash = entry.hash;
     prevAt = at;
   }
-  return new TrustAnchorKeys(ops, jtis, bootstrapDigests);
+  return new TrustAnchorKeys(ops, bootstrapDigests);
 }
 
 /** The passkey of `p` itself that `e` names, when `p` is a trust anchor admin
@@ -1169,16 +1168,20 @@ function statusCarried(ac: Payload, p: Payload): boolean {
   const old = ac.credentialStatus;
   const next = p.credentialStatus;
   if (!Array.isArray(old) || !Array.isArray(next) || next.length === 0) return false;
-  const operators = new Set(
-    old.filter((st) => isObject(st) && isStr(st.statusServiceOperator)).map((st) => st.statusServiceOperator),
-  );
+  const kept = new Set(old.filter(isObject).map(statusKind));
   return next.every(
     (st) =>
       isObject(st) &&
       typeof st.id === "string" &&
       CRSET_ENTRY_ID.test(st.id) &&
-      operators.has(st.statusServiceOperator),
+      isStr(st.statusServiceOperator) &&
+      kept.has(statusKind(st)),
   );
+}
+
+/** What a reissued status entry keeps of the entry it replaces. */
+function statusKind(st: Record<string, unknown>): string | undefined {
+  return canonicalize([st.type ?? null, st.statusPurpose ?? null, st.statusServiceOperator ?? null]);
 }
 
 async function verifyPayloadChain(
@@ -1236,6 +1239,13 @@ async function verifyPayloadChain(
   return approvers;
 }
 
+/** Spec §4.3: a bad numeric option is a usage error, thrown before anything is verified. */
+function checkOptions(options: EvidenceOptions): void {
+  for (const name of ["maxDepth", "now", "maxPathLength"] as const) {
+    if (options[name] !== undefined) checkBound(name, options[name]);
+  }
+}
+
 async function context(options: EvidenceOptions): Promise<Ctx> {
   const maxDepth = options.maxDepth === undefined ? DEFAULT_MAX_EVIDENCE_DEPTH : checkBound("maxDepth", options.maxDepth);
   const now = options.now === undefined ? Math.floor(Date.now() / 1000) : checkBound("now", options.now);
@@ -1271,6 +1281,12 @@ async function context(options: EvidenceOptions): Promise<Ctx> {
     if (e instanceof KeyLogError) throw new Fail(e.reason, 0, e.detail);
     throw new Fail("key-log-invalid", 0, `${(e as Error).name}: ${(e as Error).message}`);
   }
+  // The replay checked that `at` never decreases. An entry dated later than
+  // now could not have been appended yet, and would seat its own approver.
+  const log = entries as { at: number }[];
+  if (log.length > 0 && log[log.length - 1].at > now + CLOCK_SKEW_SECONDS) {
+    throw new Fail("key-log-invalid", 0, "an entry is dated after now");
+  }
   return {
     resolveDid: options.resolveDid,
     ta: options.trustAnchorDid,
@@ -1303,6 +1319,7 @@ export async function verifyEvidenceChain(
   issuerJwt: string,
   options: EvidenceOptions,
 ): Promise<EvidenceChainResult> {
+  checkOptions(options);
   return run(async () => {
     const ctx = await context(options);
     return verifyPayloadChain(await verifyIssuerJwt(issuerJwt, options.resolveDid, 0), ctx, 0);
@@ -1319,6 +1336,7 @@ export async function verifyEvidenceForPayload(
   evidence: unknown,
   options: EvidenceOptions,
 ): Promise<EvidenceChainResult> {
+  checkOptions(options);
   if ("evidence" in payload) {
     return { ok: false, reason: "malformed-credential", depth: 0, detail: "the payload already carries evidence" };
   }
@@ -1344,7 +1362,7 @@ function checkInstructionAuthority(target: Payload, approver: Approver, ctx: Ctx
  * trust anchor admin, an admin of the target's issuer, or the target's holder
  * in that issuer; the approver credential's chain is verified. `nonceSeen` is
  * called last; without it, replay is not checked. Throws `RangeError` when
- * `maxAge`, `maxDepth` or `now` is not a non-negative integer.
+ * `maxAge`, `maxDepth`, `now` or `maxPathLength` is not a non-negative integer.
  */
 export async function verifyInstructionEvidence(
   instruction: unknown,
@@ -1352,6 +1370,7 @@ export async function verifyInstructionEvidence(
   options: InstructionEvidenceOptions,
 ): Promise<EvidenceChainResult> {
   const maxAge = options.maxAge === undefined ? DEFAULT_INSTRUCTION_MAX_AGE : checkBound("maxAge", options.maxAge);
+  checkOptions(options);
   const now = options.now === undefined ? Math.floor(Date.now() / 1000) : checkBound("now", options.now);
   return run(async () => {
     const instr = parseInstruction(instruction);

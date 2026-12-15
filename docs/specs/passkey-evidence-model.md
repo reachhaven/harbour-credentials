@@ -230,6 +230,10 @@ The analysis gives the operator more in three steps. Each step is a set of modul
   `src/python/harbour/evidence.py` passes the entry's `merklePath` to `_challenge`, and `verifyLoggedAssertion` in
   `src/typescript/harbour/evidence.ts` passes it to `challengeFor`. A screen or a batch that misleads is a common
   cause for every admin who approves through it, and it defeats this assumption (S56, [Q15](#q15), [Q16](#q16)).
+- **No key log entry is dated after now.** The operator picks an entry's `at`, but never later than the current time
+  (`operatorMayStamp` in `keylog.qnt`). Both verifiers enforce this: a log with an entry more than 60 seconds after
+  the verification time fails with `key-log-invalid` (§4.5 chain check 1). Without the check, a self-approval dated
+  after every active admin lapses passes the bootstrap rule while those admins are still active.
 - The witness does not collude with the operator. One witness stands for a witness quorum.
 - **Honest writes reach the witness.** The model has no move that delays or drops an honest key log entry,
   credential or revocation instruction before the witness logs it. Every "closes" on this page holds only under this

@@ -242,8 +242,27 @@ class TestEdges:
         assert (result.reason, result.depth) == ("did-resolution-failed", 0)
 
     def test_issued_in_future(self, eco):
-        result = verify_evidence_chain(eco["admin_jwt"], **{**eco["opts"], "now": 0})
-        assert result.reason == "issued-in-future"
+        t, gen = eco["tenant"], eco["gen"]
+        member = t.prepare_member(
+            eco["acme"], "member", gen.SoftAuthenticator(), iat=gen.NOW + 120
+        )
+        [(p, d, e)] = t.approve_batch(
+            [member], eco["admin_key"], eco["by_admin"], eco["admin_jwt"]
+        )
+        result = verify_evidence_chain(t.sign(p, d, [e]), **eco["opts"])
+        assert (result.reason, result.depth) == ("issued-in-future", 0)
+
+    def test_key_log_entry_after_now(self, eco):
+        """A log entry dated more than 60 s after now fails the log (§4.5)."""
+        last = eco["tenant"].key_logs[eco["tenant"].trust_anchor][-1]["at"]
+        result = verify_evidence_chain(
+            eco["admin_jwt"], **{**eco["opts"], "now": last - 61}
+        )
+        assert (result.reason, result.depth) == ("key-log-invalid", 0)
+        result = verify_evidence_chain(
+            eco["admin_jwt"], **{**eco["opts"], "now": last - 60}
+        )
+        assert result.reason != "key-log-invalid"
 
     def test_max_depth(self, eco):
         t, gen = eco["tenant"], eco["gen"]
@@ -299,6 +318,21 @@ class TestEdges:
     def test_none_bound_is_rejected(self, eco, option):
         with pytest.raises(ValueError, match=option):
             verify_evidence_chain(eco["admin_jwt"], **{**eco["opts"], option: None})
+
+    @pytest.mark.parametrize("option", ["max_depth", "max_path_length", "now"])
+    def test_bad_option_fails_before_any_check(self, option):
+        """Spec §4.3: a usage error, even for inputs that fail a check first."""
+        opts = {
+            "resolve_did": static_resolver(VECTORS["didDocuments"]),
+            "resolve_key_log": static_key_logs(VECTORS["keyLogs"]),
+            "trust_anchor_did": VECTORS["trustAnchorDid"],
+            "now": VECTORS["now"],
+            option: -1,
+        }
+        with pytest.raises(ValueError, match=option):
+            verify_evidence_for_payload({"evidence": []}, {}, **opts)
+        with pytest.raises(ValueError, match=option):
+            verify_instruction_evidence({}, {}, target_credential="", **opts)
 
     @pytest.mark.parametrize("value", [float("nan"), None, -1])
     def test_challenge_path_bound_is_checked(self, value):
@@ -366,6 +400,16 @@ class TestKeyLog:
             sub=genesis["sub"],
         )
         result = verify_evidence_chain(tenant.sign(p, d, [e]), **eco["opts"])
+        assert (result.reason, result.depth) == ("approver-key-not-found", 0)
+
+    def test_bootstrap_before_signing_needs_no_admin_active_now(self, eco):
+        """The issuer's check before it signs: a self-approval dated before the
+        genesis finds no admin key at its iat, but admins are active now."""
+        gen, tenant = eco["gen"], eco["tenant"]
+        genesis_jwt = tenant.key_logs[tenant.trust_anchor][0]["material"]["jwt"]
+        genesis = json.loads(_b64(genesis_jwt.split(".")[1]))
+        p, _, e = self._self_approved(gen, tenant, genesis["iat"] - 10 * gen.DAY)
+        result = verify_evidence_for_payload(p, e, **eco["opts"])
         assert (result.reason, result.depth) == ("approver-key-not-found", 0)
 
     def test_replay_keys_at(self, eco):

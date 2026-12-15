@@ -329,10 +329,10 @@ depth 0 with the credential as `P`.
      membership entries. `P.credentialStatus` is either identical to
      `AC.credentialStatus` (both absent included) or a non-empty array whose
      every entry is an object with an `id` of the form `0x` and 64 lowercase
-     hex digits and a `statusServiceOperator` that one of `AC`'s entries
-     names. Added or removed claims outside this allowlist also fail with
-     `endorsement-payload-mismatch`. Preserve
-     disclosure salts when reissuing.
+     hex digits, and a `type`, `statusPurpose` and `statusServiceOperator`
+     that one of `AC`'s entries carries together. Added or removed claims
+     outside this allowlist also fail with `endorsement-payload-mismatch`.
+     Preserve disclosure salts when reissuing.
      An endorsement that retires a compromised passkey carries a new
      `credentialStatus` entry, so that the old credential can be revoked
      without revoking its successor. When `P.credentialStatus` differs from
@@ -472,7 +472,10 @@ the issuer chose.
 1. `seq` is 1-based and gap-free in array order. `prev` of entry 1 is `null`;
    `prev` of entry n+1 is the `hash` of entry n. Every `hash` recomputes as
    `base64url(SHA-256(UTF-8(JCS({ seq, kind, at, prev, material }))))`. `at` is
-   non-decreasing.
+   non-decreasing, and no entry's `at` is more than 60 seconds after the
+   current time. An entry dated later could not have been appended yet: a
+   self-approval dated after every active admin key lapses would otherwise
+   pass the bootstrap rule below while those keys are still active.
 2. A `credential` entry's `jwt` is an issuer JWT with one trailing `~`. It
    verifies as in §4.3 step 1 against the trust anchor's `assertionMethod`
    key named by its `kid`, and its payload has `iss` the trust anchor, a member

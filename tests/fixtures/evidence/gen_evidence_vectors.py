@@ -807,6 +807,35 @@ def generate() -> dict[str, Any]:
                 }
             ],
         },
+        "status-id-trailing-newline": {
+            **updated,
+            "credentialStatus": [
+                {
+                    **updated["credentialStatus"][0],
+                    "id": "0x" + secrets.token_hex(32) + "\n",
+                }
+            ],
+        },
+        "status-purpose": {
+            **updated,
+            "credentialStatus": [
+                {
+                    **updated["credentialStatus"][0],
+                    "id": "0x" + secrets.token_hex(32),
+                    "statusPurpose": "suspension",
+                }
+            ],
+        },
+        "status-type": {
+            **updated,
+            "credentialStatus": [
+                {
+                    **updated["credentialStatus"][0],
+                    "id": "0x" + secrets.token_hex(32),
+                    "type": "NotACRSetEntry",
+                }
+            ],
+        },
     }
     for name, payload in changes.items():
         _, token = tenant.issue((payload, []), *by(member), kind="endorsement")
@@ -1957,6 +1986,26 @@ def generate() -> dict[str, Any]:
         ),
     )
     expect_log_invalid()
+    future_key = SoftAuthenticator()
+    future_sub = f"urn:uuid:{uuid.uuid4()}"
+    future_jwt = issuer_jwt(self_approved(future_key, 31, sub=future_sub))
+    credential_case(
+        "key-log-future-dated-bootstrap",
+        "A self-approved admin credential dated before the genesis and appended "
+        "with an at after every admin credential lapses, used to onboard an "
+        "organisation: an entry dated after now fails the log, or the operator "
+        "alone seats its passkey while admins are active.",
+        tenant.issue(
+            tenant.prepare_organisation(keyed, "Keyed GmbH", iat=NOW - DAY),
+            future_key,
+            {"sub": future_sub, "memberOf": ta, "role": "admin"},
+            future_jwt,
+        )[1],
+        key_logs=with_entry(
+            {"kind": "credential", "jwt": future_jwt}, NOW + 3650 * DAY
+        ),
+    )
+    expect_log_invalid()
     credential_case(
         "key-log-relogged-jti",
         "The revoked admin's credential appended again: a jti is logged once.",
@@ -2058,6 +2107,31 @@ def generate() -> dict[str, Any]:
                 "kind": "revocation",
                 "instruction": outsider_revocation,
                 "evidence": outsider_evidence,
+            },
+            NOW - 60,
+        ),
+    )
+    expect_log_invalid()
+    newline_revocation = {
+        **revocation,
+        "credential": late.payload["jti"],
+        "entry": late.payload["credentialStatus"][0]["id"] + "\n",
+        "issuedAt": NOW - 120,
+        "nonce": "n-key-log-0004",
+    }
+    [(_, _, newline_evidence)] = tenant.approve_batch(
+        [(newline_revocation, [])], *by_genesis
+    )
+    credential_case(
+        "key-log-revocation-entry-trailing-newline",
+        "A revocation entry whose instruction entry ends in a newline: an "
+        "identifier must match its pattern as a whole string.",
+        acme_org,
+        key_logs=with_entry(
+            {
+                "kind": "revocation",
+                "instruction": newline_revocation,
+                "evidence": newline_evidence,
             },
             NOW - 60,
         ),
