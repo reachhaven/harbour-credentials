@@ -24,6 +24,27 @@ export const EXCLUDED_DIGEST_KEYS: readonly string[] = ["evidence", "proof"];
 /** Default bound on `merklePath` length, spec §5.2: 2^10 = 1024 payloads per assertion. */
 export const DEFAULT_MAX_PATH_LENGTH = 10;
 
+/** Spec §3: every JSON value that is parsed or digested nests containers at
+ * most this deep (RFC 8259 §9 lets a parser limit nesting), and every number
+ * in it is within ±(2^53 − 1), so that both runtimes read the same values. */
+export const MAX_JSON_DEPTH = 64;
+
+/** Throw `RangeError` when `value` is outside the JSON profile of spec §3:
+ * containers nested more than `MAX_JSON_DEPTH` deep (a cycle included), or a
+ * number that is not finite or exceeds 2^53 − 1 in magnitude. */
+export function checkJsonProfile(value: unknown): void {
+  const walk = (v: unknown, depth: number): void => {
+    if (typeof v === "number") {
+      if (!(Math.abs(v) <= Number.MAX_SAFE_INTEGER)) throw new RangeError("a number is not within ±(2^53 − 1)");
+      return;
+    }
+    if (v === null || typeof v !== "object") return;
+    if (depth === 0) throw new RangeError(`JSON nests deeper than ${MAX_JSON_DEPTH}`);
+    for (const child of Object.values(v)) walk(child, depth - 1);
+  };
+  walk(value, MAX_JSON_DEPTH);
+}
+
 const NODE_PREFIX = Uint8Array.of(0x01);
 const B64URL = /^[A-Za-z0-9_-]*$/;
 
@@ -60,11 +81,13 @@ function sha256(...parts: Uint8Array[]): Uint8Array {
 }
 
 /** `SHA-256(UTF-8(JCS(payload without evidence/proof)))`: the leaf and the
- * single-payload challenge. */
+ * single-payload challenge. Throws `RangeError` for a payload outside the
+ * JSON profile (§3). */
 export function payloadDigestBytes(payload: Record<string, unknown>): Uint8Array {
   const signed = Object.fromEntries(
     Object.entries(payload).filter(([k]) => !EXCLUDED_DIGEST_KEYS.includes(k)),
   );
+  checkJsonProfile(signed);
   const canonical = canonicalize(signed);
   if (canonical === undefined) {
     throw new TypeError("payload has no JSON representation");

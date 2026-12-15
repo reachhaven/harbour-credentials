@@ -14,7 +14,9 @@ import {
   foldPath,
   hashNode,
   inclusionPath,
+  checkJsonProfile,
   DEFAULT_MAX_PATH_LENGTH,
+  MAX_JSON_DEPTH,
   MerklePathError,
   merkleRoot,
   payloadDigestBytes,
@@ -31,6 +33,27 @@ describe("payload digest", () => {
   it("is SHA-256 of the JCS form without evidence and proof", () => {
     const expected = createHash("sha256").update('{"a":"x","b":1}').digest();
     expect(Buffer.from(payloadDigestBytes({ b: 1, a: "x", evidence: [1], proof: {} }))).toEqual(expected);
+  });
+});
+
+describe("the JSON profile (§3)", () => {
+  const nested = (levels: number) => {
+    let value: unknown = 1;
+    for (let i = 1; i < levels; i++) value = [value];
+    return { x: value };
+  };
+  it("bounds nesting at 64, a cycle included", () => {
+    expect(() => checkJsonProfile(nested(MAX_JSON_DEPTH))).not.toThrow();
+    expect(() => checkJsonProfile(nested(MAX_JSON_DEPTH + 1))).toThrow("nests deeper than 64");
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => payloadDigestBytes(cyclic)).toThrow("nests deeper than 64");
+  });
+  it.each([2 ** 53 - 1, -(2 ** 53 - 1), 0.5, -0, 1e-300])("accepts %d", (n) => {
+    expect(() => checkJsonProfile({ x: [n] })).not.toThrow();
+  });
+  it.each([2 ** 53, -(2 ** 53), 1e16, Infinity, NaN])("refuses %d", (n) => {
+    expect(() => payloadDigestBytes({ x: [n] })).toThrow("not within");
   });
 });
 

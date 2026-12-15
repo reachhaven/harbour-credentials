@@ -8,10 +8,12 @@ import pytest
 
 from harbour.merkle import (
     DEFAULT_MAX_PATH_LENGTH,
+    MAX_JSON_DEPTH,
     MerklePathError,
     b64url_decode,
     b64url_encode,
     build_batch,
+    check_json_profile,
     fold_path,
     hash_node,
     inclusion_path,
@@ -44,6 +46,39 @@ class TestDigest:
         assert payload_digest_bytes({**payload, "evidence": [1], "proof": {}}) == (
             payload_digest_bytes(payload)
         )
+
+
+class TestJsonProfile:
+    """Spec §3: nesting at most 64 deep, every number within ±(2^53 − 1)."""
+
+    @staticmethod
+    def nested(levels):
+        value = 1
+        for _ in range(levels - 1):
+            value = [value]
+        return {"x": value}
+
+    def test_nesting_bound(self):
+        check_json_profile(self.nested(MAX_JSON_DEPTH))
+        with pytest.raises(ValueError, match="nests deeper than 64"):
+            check_json_profile(self.nested(MAX_JSON_DEPTH + 1))
+        cyclic = {}
+        cyclic["self"] = cyclic
+        with pytest.raises(ValueError, match="nests deeper than 64"):
+            payload_digest_bytes(cyclic)
+
+    @pytest.mark.parametrize(
+        "number", [2**53 - 1, -(2**53 - 1), 0.5, -0.0, True, 1e-300]
+    )
+    def test_numbers_within(self, number):
+        check_json_profile({"x": [number]})
+
+    @pytest.mark.parametrize(
+        "number", [2**53, -(2**53), 2.0**53, 1e16, float("inf"), float("nan")]
+    )
+    def test_numbers_outside(self, number):
+        with pytest.raises(ValueError, match="not within"):
+            payload_digest_bytes({"x": [number]})
 
 
 class TestTree:

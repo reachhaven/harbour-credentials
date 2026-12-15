@@ -253,12 +253,15 @@ class TestEdges:
         )
         cyclic = {}
         cyclic["self"] = cyclic
-        for value in (float("inf"), cyclic):
+        for value, detail in (
+            (float("inf"), "a number is not within ±(2^53 − 1)"),
+            (cyclic, "JSON nests deeper than 64"),
+        ):
             result = verify_evidence_for_payload({**p, "x": value}, e, **eco["opts"])
             assert (result.reason, result.depth, result.detail) == (
                 "malformed-credential",
                 0,
-                "the payload cannot be canonicalised",
+                detail,
             )
 
     def test_issued_in_future(self, eco):
@@ -477,6 +480,21 @@ class TestKeyLog:
                 case["keyLogs"][ta], trust_anchor_did=ta, resolve_did=resolve
             )
         assert set(resolved) == {ta}
+
+    def test_replay_refuses_an_entry_outside_the_json_profile(self):
+        """A deeply nested entry is invalid, not a RecursionError."""
+        ta = VECTORS["trustAnchorDid"]
+        log = copy.deepcopy(VECTORS["keyLogs"][ta])
+        deep = 1
+        for _ in range(3000):
+            deep = [deep]
+        log[0]["material"]["x"] = deep
+        with pytest.raises(KeyLogError, match="nests deeper than 64"):
+            replay_trust_anchor_key_log(
+                log,
+                trust_anchor_did=ta,
+                resolve_did=static_resolver(VECTORS["didDocuments"]),
+            )
 
 
 class TestSigningKeyRotation:

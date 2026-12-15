@@ -49,6 +49,8 @@ export {
   MerklePathError,
   DEFAULT_MAX_PATH_LENGTH,
   EXCLUDED_DIGEST_KEYS,
+  MAX_JSON_DEPTH,
+  checkJsonProfile,
   type MerklePathElement,
 } from "./merkle.js";
 

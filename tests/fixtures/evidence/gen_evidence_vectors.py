@@ -999,6 +999,16 @@ def generate() -> dict[str, Any]:
             '"x": 1e400',
             "A claim holds a number that overflows to infinity.",
         ),
+        (
+            "number-large-float",
+            '"x": 1e16',
+            "A claim holds a number beyond 2^53 - 1 written with an exponent.",
+        ),
+        (
+            "nesting-too-deep",
+            '"x": ' + "[" * 64 + "]" * 64,
+            "A claim nests arrays 64 deep, 65 with the payload object.",
+        ),
     ]:
         credential_case(
             name,
@@ -1008,6 +1018,17 @@ def generate() -> dict[str, Any]:
             ),
         )
         assert cases[-1]["expected"]["reason"] == "malformed-credential", cases[-1]
+    utf16_header = {"alg": "ES256", "typ": CREDENTIAL_JWT_TYP, "kid": "#key-1"}
+    credential_case(
+        "utf16-segments",
+        "Header and payload are UTF-16 JSON; RFC 7515 requires UTF-8.",
+        ".".join(
+            b64url_encode(json.dumps(part).encode("utf-16"))
+            for part in (utf16_header, member.payload)
+        )
+        + ".AA~",
+    )
+    assert cases[-1]["expected"]["reason"] == "malformed-credential", cases[-1]
     _, stranger = tenant.issue(
         tenant.prepare_organisation(acme, "Acme GmbH"), SoftAuthenticator(), by_ta
     )

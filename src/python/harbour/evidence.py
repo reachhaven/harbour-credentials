@@ -32,7 +32,6 @@ import argparse
 import hashlib
 import hmac
 import json
-import math
 import re
 import sys
 import time
@@ -51,9 +50,11 @@ from joserfc import jws as jose_jws
 from harbour.digest_sri import canonical_json
 from harbour.merkle import (
     DEFAULT_MAX_PATH_LENGTH,
+    MAX_JSON_NUMBER,
     MerklePathError,
     b64url_decode,
     b64url_encode,
+    check_json_profile,
     fold_path,
     payload_digest_bytes,
 )
@@ -500,17 +501,19 @@ def verify_did_signed_jwt(
     try:
         if len(parts) != 3:
             raise ValueError
-        header = json.loads(b64url_decode(parts[0]), parse_constant=_reject_constant)
-        payload = json.loads(
-            b64url_decode(parts[1]),
-            parse_constant=_reject_constant,
-            parse_int=_safe_int,
-            parse_float=_finite_float,
-        )
+        # RFC 7515 §5.2: both segments are UTF-8; json.loads(bytes) would also
+        # accept UTF-16 and UTF-32.
+        header = json.loads(b64url_decode(parts[0]).decode("utf-8"))
+        payload = json.loads(b64url_decode(parts[1]).decode("utf-8"))
         if not isinstance(header, dict) or not isinstance(payload, dict):
             raise ValueError
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise ValueError("malformed-credential", "not a compact JWS") from e
+    try:
+        check_json_profile(header)
+        check_json_profile(payload)
+    except ValueError as e:
+        raise ValueError("malformed-credential", str(e)) from e
     if header.get("typ") != typ:
         raise ValueError("unexpected-typ", str(header.get("typ")))
     alg = header.get("alg")
@@ -563,11 +566,9 @@ def verify_did_signed_jwt(
 
 def _check_client_data(e: dict, challenge: str, origins: list[str], depth: int) -> None:
     try:
-        cd = json.loads(
-            b64url_decode(e["clientDataJSON"]).decode("utf-8"),
-            parse_constant=_reject_constant,
-        )
-    except (ValueError, UnicodeDecodeError) as err:
+        cd = json.loads(b64url_decode(e["clientDataJSON"]).decode("utf-8"))
+        check_json_profile(cd)
+    except (ValueError, RecursionError) as err:
         raise _Fail("client-data-invalid", depth, "clientDataJSON is not JSON") from err
     if not isinstance(cd, dict):
         raise _Fail("client-data-invalid", depth)
@@ -647,41 +648,15 @@ def _is_str(v: Any) -> bool:
     return isinstance(v, str) and len(v) > 0
 
 
-# A JSON integer: an integral number inside the IEEE 754 safe range, so that
-# both runtimes accept the same values. JSON.parse cannot tell 1 from 1.0 and
-# loses precision beyond 2^53; JCS serialises both forms identically.
-_MAX_SAFE_INTEGER = 2**53 - 1
-
-
 def _is_int(v: Any) -> bool:
+    """A JSON integer: integral and within ±(2^53 − 1), so that both runtimes
+    accept the same values (JSON.parse cannot tell 1 from 1.0, and JCS
+    serialises both forms identically)."""
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return False
     if isinstance(v, float) and not v.is_integer():
         return False
-    return abs(v) <= _MAX_SAFE_INTEGER
-
-
-def _reject_constant(name: str) -> Any:
-    """``json.loads`` hook: ``NaN`` and ``Infinity`` are not JSON (RFC 8259 §6)
-    and have no JCS form. ``JSON.parse`` rejects them, so this side must too."""
-    raise ValueError(f"non-finite JSON constant {name}")
-
-
-def _safe_int(text: str) -> int:
-    """``json.loads`` hook: an integer beyond the safe range has no exact JCS
-    form, and ``JSON.parse`` rounds it, so both runtimes refuse it here."""
-    value = int(text)
-    if abs(value) > _MAX_SAFE_INTEGER:
-        raise ValueError(f"integer {text} is outside the safe range")
-    return value
-
-
-def _finite_float(text: str) -> float:
-    """``json.loads`` hook: a number that overflows to infinity has no JCS form."""
-    value = float(text)
-    if math.isinf(value):
-        raise ValueError(f"number {text} overflows")
-    return value
+    return abs(v) <= MAX_JSON_NUMBER
 
 
 def _parse_evidence(e: Any, depth: int) -> dict:
@@ -1099,10 +1074,8 @@ def _challenge(payload: dict, e: dict, depth: int, max_path_length: int) -> str:
         )
     except MerklePathError as err:
         raise _Fail("malformed-evidence", depth, str(err)) from err
-    except (ValueError, RecursionError) as err:  # a cyclic payload recurses
-        raise _Fail(
-            "malformed-credential", depth, "the payload cannot be canonicalised"
-        ) from err
+    except ValueError as err:  # outside the JSON profile, or no JCS form
+        raise _Fail("malformed-credential", depth, str(err)) from err
 
 
 def _verify_issuer_jwt(token: str, resolve_did: ResolveDid, depth: int) -> dict:

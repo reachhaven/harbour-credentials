@@ -51,7 +51,9 @@ __all__ = [
     "NODE_PREFIX",
     "EXCLUDED_DIGEST_KEYS",
     "DEFAULT_MAX_PATH_LENGTH",
+    "MAX_JSON_DEPTH",
     "MerklePathError",
+    "check_json_profile",
     "b64url_encode",
     "b64url_decode",
     "payload_digest_bytes",
@@ -72,6 +74,12 @@ EXCLUDED_DIGEST_KEYS = ("evidence", "proof")
 # Spec §5.2: at most 2^10 = 1024 payloads per assertion unless the verifier
 # raises the bound.
 DEFAULT_MAX_PATH_LENGTH = 10
+
+# Spec §3: every JSON value that is parsed or digested nests containers at most
+# this deep (RFC 8259 §9 lets a parser limit nesting), and every number in it
+# is within ±(2^53 − 1), so that both runtimes read the same values.
+MAX_JSON_DEPTH = 64
+MAX_JSON_NUMBER = 2**53 - 1
 
 _B64URL = re.compile(r"^[A-Za-z0-9_-]*$")
 
@@ -96,10 +104,39 @@ def b64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
+def check_json_profile(value: Any) -> None:
+    """Raise :class:`ValueError` when *value* is outside the JSON profile of
+    spec §3: containers nested more than ``MAX_JSON_DEPTH`` deep (a cycle
+    included), or a number that is not finite or exceeds 2^53 − 1 in
+    magnitude."""
+
+    def walk(v: Any, depth: int) -> None:
+        if isinstance(v, bool):
+            return
+        if isinstance(v, (int, float)):
+            if v != v or abs(v) > MAX_JSON_NUMBER:
+                raise ValueError("a number is not within ±(2^53 − 1)")
+            return
+        if isinstance(v, dict):
+            children = v.values()
+        elif isinstance(v, (list, tuple)):
+            children = v
+        else:
+            return
+        if depth == 0:
+            raise ValueError(f"JSON nests deeper than {MAX_JSON_DEPTH}")
+        for child in children:
+            walk(child, depth - 1)
+
+    walk(value, MAX_JSON_DEPTH)
+
+
 def payload_digest_bytes(payload: dict[str, Any]) -> bytes:
     """``SHA-256(UTF-8(JCS(payload without evidence/proof)))``: the leaf, and
-    the WebAuthn challenge of single-payload evidence."""
+    the WebAuthn challenge of single-payload evidence. Raises
+    :class:`ValueError` for a payload outside the JSON profile (§3)."""
     signed = {k: v for k, v in payload.items() if k not in EXCLUDED_DIGEST_KEYS}
+    check_json_profile(signed)
     return hashlib.sha256(canonical_json(signed).encode("utf-8")).digest()
 
 
