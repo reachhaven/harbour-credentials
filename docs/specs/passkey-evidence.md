@@ -130,6 +130,16 @@ The digest of an object `p` is
 digest(p) = base64url(SHA-256(UTF-8(JCS(p without its top-level "evidence" and "proof"))))
 ```
 
+Every JSON value a verifier parses or digests (the header and payload of an
+issuer JWT, `clientDataJSON`, an instruction, a key log entry) MUST fit one
+profile, so that every JSON parser reads the same values: objects and arrays
+nest at most 64 deep, the outermost one included (RFC 8259 §9 lets a parser
+set this limit), and every number has a magnitude of at most 2^53 − 1
+(RFC 7493 §2.2). `NaN`, `Infinity` and any larger number, with or without a
+fraction, are outside the profile; a claim that needs a larger number carries
+it as a string. `check_json_profile` / `checkJsonProfile` check the profile,
+and the digest functions refuse a value outside it.
+
 For a credential, `p` is the payload of the issuer JWT **exactly as signed**,
 including `_sd`, `_sd_alg`, `cnf`, `credentialStatus`, `iat` and `exp`.
 Disclosures do not enter the digest, so it can be recomputed from the issuer
@@ -231,14 +241,14 @@ depth 0 with the credential as `P`.
    signature with the key the `iss` document lists under `assertionMethod` for
    that `kid`. Require `iss`, `sub`, integer `iat` and `exp`, an `evidence`
    array, `iat` at most 60 s in the future, and a member or organisation `vct`.
-   An integer here is a JSON number without a fractional part whose magnitude
-   is at most 2^53 − 1, so that every JSON parser reads the same value. A
-   payload that is not RFC 8259 JSON (`NaN`, `Infinity`) is
-   `malformed-credential`.
+   An integer here is a JSON number without a fractional part. A header or
+   payload that is not UTF-8 JSON (RFC 7515 §5.2, RFC 8259) or is outside the
+   profile of §3 is `malformed-credential`.
    If `P` is the trust anchor's own organisation credential with
    `evidence: []`, the chain ends successfully. Otherwise require exactly one
    evidence object `E`.
-2. Decode `E.clientDataJSON` as UTF-8 JSON. Require `type` to be
+2. Decode `E.clientDataJSON` as UTF-8 JSON within the profile of §3
+   (`client-data-invalid` otherwise). Require `type` to be
    `webauthn.get`, `challenge` to equal `challenge(P, E)` (§4.2), and
    `crossOrigin` not to be `true`.
 3. Require the client data `origin` to be one of the `origins` of the
@@ -402,6 +412,16 @@ decision that was already checked. The issuer MUST also check the current
 revocation status of every approver credential in the chain and MUST NOT sign
 when one of them is revoked; chain verification does not do this (step 5.2).
 
+**Offboarding.** A chain through a member or admin credential does not contain
+the organisation credential, so revoking the organisation credential alone
+stops nothing that a verifier checks. An offboarding MUST therefore revoke
+every admin and member credential of the organisation with its organisation
+credential; a trust anchor admin can approve these revocations in batches
+(§5) of up to 1024 under the default path bound (§5.2). Before an issuer signs
+a credential, or the revocation registry operator acts on an instruction, that
+was approved through an approver credential of an organisation, it MUST also
+check that the organisation credential is unrevoked.
+
 ### 4.4 Failure reasons
 
 Implementations report the first failing check with one of these reasons, so
@@ -478,7 +498,8 @@ the issuer chose.
    pass the bootstrap rule below while those keys are still active.
 2. A `credential` entry's `jwt` is an issuer JWT with one trailing `~`. It
    verifies as in §4.3 step 1 against the trust anchor's `assertionMethod`
-   key named by its `kid`, and its payload has `iss` the trust anchor, a member
+   key named by its `kid`; the replay resolves no other DID, whatever an
+   entry names. Its payload has `iss` the trust anchor, a member
    `vct`, `memberOf` whose first entry is the trust anchor DID and whose
    further entries are the trust anchor DID or programme DIDs the verifier
    lists (as in §4.3 step 7), `role`, `sub`, `jti`,
@@ -624,6 +645,8 @@ batches raises it explicitly. Verification otherwise proceeds exactly as in
    credentials raises `maxPathLength` (§5.2).
 2. Compute the challenge and paths (`build_batch` / `buildBatch`), show the
    approval screen, and request one WebAuthn assertion over the challenge.
+   `build_batch` refuses a batch whose paths exceed its `max_path_length` /
+   `maxPathLength` option, which defaults to the verifiers' default.
 3. For each payload, build the evidence with its path
    (`build_webauthn_evidence` / `buildWebAuthnEvidence`), check it with
    `verify_evidence_for_payload`, then add it as `evidence: [E]` and sign.

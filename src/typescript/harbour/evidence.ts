@@ -24,6 +24,7 @@ import { compactVerify, decodeProtectedHeader, importJWK } from "jose";
 import {
   b64urlDecode,
   b64urlEncode,
+  checkJsonProfile,
   DEFAULT_MAX_PATH_LENGTH,
   foldPath,
   MerklePathError,
@@ -401,6 +402,12 @@ export async function verifyDidSignedJwt(
   } catch {
     throw new JwsVerificationError("malformed-credential", "not a compact JWS");
   }
+  try {
+    checkJsonProfile(header);
+    checkJsonProfile(payload);
+  } catch (err) {
+    throw new JwsVerificationError("malformed-credential", (err as Error).message);
+  }
   const claims = payload as Payload;
   if (header.typ !== typ) throw new JwsVerificationError("unexpected-typ", String(header.typ));
   const alg = header.alg;
@@ -458,6 +465,7 @@ function checkClientData(
   let cd: Record<string, unknown>;
   try {
     cd = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(b64urlDecode(e.clientDataJSON)));
+    checkJsonProfile(cd);
   } catch {
     throw new Fail("client-data-invalid", depth, "clientDataJSON is not JSON");
   }
@@ -849,7 +857,12 @@ export async function replayTrustAnchorKeyLog(
   const rp = readRelyingParty(taDoc);
   if (!rp) throw new KeyLogError("trust anchor document has no relying party service");
   // Every logged credential is issued by the trust anchor: one document.
-  const resolve: ResolveDid = async (did) => (did === ta ? structuredClone(taDoc) : options.resolveDid(did));
+  // Every logged credential is issued by the trust anchor: one document. Any
+  // other DID comes from the untrusted log and is never resolved.
+  const resolve: ResolveDid = async (did) => {
+    if (did !== ta) throw new Error(`${did} is not the trust anchor`);
+    return structuredClone(taDoc);
+  };
 
   if (!Array.isArray(entries)) throw new KeyLogError("the key log is not an array");
   const ops: KeyLogOp[] = [];
@@ -1026,7 +1039,7 @@ function challengeFor(payload: Payload, e: HavenWebAuthnEvidence, depth: number,
     return evidenceChallenge(payload, e.merklePath, { maxPathLength });
   } catch (err) {
     if (err instanceof MerklePathError) throw new Fail("malformed-evidence", depth, err.message);
-    throw err;
+    throw new Fail("malformed-credential", depth, (err as Error).message);
   }
 }
 

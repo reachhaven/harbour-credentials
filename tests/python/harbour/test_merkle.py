@@ -8,10 +8,12 @@ import pytest
 
 from harbour.merkle import (
     DEFAULT_MAX_PATH_LENGTH,
+    MAX_JSON_DEPTH,
     MerklePathError,
     b64url_decode,
     b64url_encode,
     build_batch,
+    check_json_profile,
     fold_path,
     hash_node,
     inclusion_path,
@@ -44,6 +46,39 @@ class TestDigest:
         assert payload_digest_bytes({**payload, "evidence": [1], "proof": {}}) == (
             payload_digest_bytes(payload)
         )
+
+
+class TestJsonProfile:
+    """Spec §3: nesting at most 64 deep, every number within ±(2^53 − 1)."""
+
+    @staticmethod
+    def nested(levels):
+        value = 1
+        for _ in range(levels - 1):
+            value = [value]
+        return {"x": value}
+
+    def test_nesting_bound(self):
+        check_json_profile(self.nested(MAX_JSON_DEPTH))
+        with pytest.raises(ValueError, match="nests deeper than 64"):
+            check_json_profile(self.nested(MAX_JSON_DEPTH + 1))
+        cyclic = {}
+        cyclic["self"] = cyclic
+        with pytest.raises(ValueError, match="nests deeper than 64"):
+            payload_digest_bytes(cyclic)
+
+    @pytest.mark.parametrize(
+        "number", [2**53 - 1, -(2**53 - 1), 0.5, -0.0, True, 1e-300]
+    )
+    def test_numbers_within(self, number):
+        check_json_profile({"x": [number]})
+
+    @pytest.mark.parametrize(
+        "number", [2**53, -(2**53), 2.0**53, 1e16, float("inf"), float("nan")]
+    )
+    def test_numbers_outside(self, number):
+        with pytest.raises(ValueError, match="not within"):
+            payload_digest_bytes({"x": [number]})
 
 
 class TestTree:
@@ -147,6 +182,24 @@ class TestBatch:
         batch = build_batch([payload])
         assert batch["challenge"] == b64url_encode(payload_digest_bytes(payload))
         assert batch["paths"] == [[]]
+
+    def test_batch_within_the_path_bound(self):
+        """A batch verifies only where its paths fit the verifier's bound (§5.2)."""
+
+        def payloads(n):
+            return [{"i": i} for i in range(n)]
+
+        def longest(batch):
+            return max(map(len, batch["paths"]))
+
+        assert longest(build_batch(payloads(4), 2)) == 2
+        with pytest.raises(MerklePathError, match="5 payloads"):
+            build_batch(payloads(5), 2)
+        assert longest(build_batch(payloads(5), 3)) == 3
+        with pytest.raises(MerklePathError):
+            build_batch(payloads(2**DEFAULT_MAX_PATH_LENGTH + 1))
+        with pytest.raises(ValueError, match="max_path_length"):
+            build_batch(payloads(4), -1)
 
     def test_batch_aligns_leaves_and_paths(self):
         payloads = [{"n": i} for i in range(5)]

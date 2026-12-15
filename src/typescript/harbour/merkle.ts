@@ -24,6 +24,27 @@ export const EXCLUDED_DIGEST_KEYS: readonly string[] = ["evidence", "proof"];
 /** Default bound on `merklePath` length, spec §5.2: 2^10 = 1024 payloads per assertion. */
 export const DEFAULT_MAX_PATH_LENGTH = 10;
 
+/** Spec §3: every JSON value that is parsed or digested nests containers at
+ * most this deep (RFC 8259 §9 lets a parser limit nesting), and every number
+ * in it is within ±(2^53 − 1), so that both runtimes read the same values. */
+export const MAX_JSON_DEPTH = 64;
+
+/** Throw `RangeError` when `value` is outside the JSON profile of spec §3:
+ * containers nested more than `MAX_JSON_DEPTH` deep (a cycle included), or a
+ * number that is not finite or exceeds 2^53 − 1 in magnitude. */
+export function checkJsonProfile(value: unknown): void {
+  const walk = (v: unknown, depth: number): void => {
+    if (typeof v === "number") {
+      if (!(Math.abs(v) <= Number.MAX_SAFE_INTEGER)) throw new RangeError("a number is not within ±(2^53 − 1)");
+      return;
+    }
+    if (v === null || typeof v !== "object") return;
+    if (depth === 0) throw new RangeError(`JSON nests deeper than ${MAX_JSON_DEPTH}`);
+    for (const child of Object.values(v)) walk(child, depth - 1);
+  };
+  walk(value, MAX_JSON_DEPTH);
+}
+
 const NODE_PREFIX = Uint8Array.of(0x01);
 const B64URL = /^[A-Za-z0-9_-]*$/;
 
@@ -60,11 +81,13 @@ function sha256(...parts: Uint8Array[]): Uint8Array {
 }
 
 /** `SHA-256(UTF-8(JCS(payload without evidence/proof)))`: the leaf and the
- * single-payload challenge. */
+ * single-payload challenge. Throws `RangeError` for a payload outside the
+ * JSON profile (§3). */
 export function payloadDigestBytes(payload: Record<string, unknown>): Uint8Array {
   const signed = Object.fromEntries(
     Object.entries(payload).filter(([k]) => !EXCLUDED_DIGEST_KEYS.includes(k)),
   );
+  checkJsonProfile(signed);
   const canonical = canonicalize(signed);
   if (canonical === undefined) {
     throw new TypeError("payload has no JSON representation");
@@ -110,7 +133,10 @@ export function inclusionPath(
       `leaf index ${index} out of range for batch of ${leaves.length}`,
     );
   }
-  const levels = buildLevels(leaves);
+  return pathFromLevels(buildLevels(leaves), index);
+}
+
+function pathFromLevels(levels: Uint8Array[][], index: number): MerklePathElement[] {
   const path: MerklePathElement[] = [];
   let idx = index;
   for (const level of levels.slice(0, -1)) {
@@ -126,6 +152,12 @@ export function inclusionPath(
   return path;
 }
 
+function checkMaxPathLength(maxPathLength: number): void {
+  if (!Number.isSafeInteger(maxPathLength) || maxPathLength < 0) {
+    throw new RangeError(`maxPathLength must be a non-negative integer, not ${String(maxPathLength)}`);
+  }
+}
+
 /**
  * Fold `leaf` up `path` and return the root it commits to. An absent path
  * (`undefined` or `null`) or `[]` is the path of a batch of one. Throws
@@ -137,9 +169,7 @@ export function foldPath(
   path: unknown,
   maxPathLength: number = DEFAULT_MAX_PATH_LENGTH,
 ): Uint8Array {
-  if (!Number.isSafeInteger(maxPathLength) || maxPathLength < 0) {
-    throw new RangeError(`maxPathLength must be a non-negative integer, not ${String(maxPathLength)}`);
-  }
+  checkMaxPathLength(maxPathLength);
   if (path === undefined || path === null) return leaf;
   if (!Array.isArray(path)) throw new MerklePathError("merklePath must be a list");
   if (path.length > maxPathLength) {
@@ -184,16 +214,28 @@ export function verifyInclusion(
   return folded.length === root.length && timingSafeEqual(folded, root);
 }
 
-/** The challenge (b64url root) and every `merklePath` for a batch of payloads. */
-export function buildBatch(payloads: Record<string, unknown>[]): {
+/** The challenge (b64url root) and every `merklePath` for a batch of payloads.
+ * Throws `MerklePathError` when a path would be longer than `maxPathLength`,
+ * which a verifier with that bound rejects (§5.2): raise it only for verifiers
+ * that raise theirs. */
+export function buildBatch(
+  payloads: Record<string, unknown>[],
+  maxPathLength: number = DEFAULT_MAX_PATH_LENGTH,
+): {
   challenge: string;
   leaves: string[];
   paths: MerklePathElement[][];
 } {
+  checkMaxPathLength(maxPathLength);
+  const depth = payloads.length > 1 ? 32 - Math.clz32(payloads.length - 1) : 0;
+  if (depth > maxPathLength) {
+    throw new MerklePathError(`a batch of ${payloads.length} payloads needs paths longer than ${maxPathLength}`);
+  }
   const leaves = payloads.map(payloadDigestBytes);
+  const levels = buildLevels(leaves);
   return {
-    challenge: b64urlEncode(merkleRoot(leaves)),
+    challenge: b64urlEncode(levels[levels.length - 1][0]),
     leaves: leaves.map(b64urlEncode),
-    paths: leaves.map((_, i) => inclusionPath(leaves, i)),
+    paths: leaves.map((_, i) => pathFromLevels(levels, i)),
   };
 }

@@ -50,9 +50,11 @@ from joserfc import jws as jose_jws
 from harbour.digest_sri import canonical_json
 from harbour.merkle import (
     DEFAULT_MAX_PATH_LENGTH,
+    MAX_JSON_NUMBER,
     MerklePathError,
     b64url_decode,
     b64url_encode,
+    check_json_profile,
     fold_path,
     payload_digest_bytes,
 )
@@ -70,6 +72,7 @@ __all__ = [
     "Approver",
     "EvidenceChainResult",
     "TrustAnchorKeys",
+    "KeyLogError",
     "payload_digest",
     "evidence_challenge",
     "passkey_vm_id",
@@ -170,6 +173,22 @@ class EvidenceChainResult:
         if self.detail is not None:
             out["detail"] = self.detail
         return out
+
+
+class KeyLogError(ValueError):
+    """Raised by :func:`replay_trust_anchor_key_log`; ``reason`` is ``key-log-invalid``.
+
+    ``args`` stay ``("key-log-invalid", detail)``, as for a bare ``ValueError``.
+    """
+
+    reason = "key-log-invalid"
+
+    def __init__(self, detail: str):
+        super().__init__(self.reason, detail)
+        self.detail = detail
+
+    def __reduce__(self):
+        return type(self), (self.detail,), self.__dict__
 
 
 class _Fail(Exception):
@@ -482,12 +501,19 @@ def verify_did_signed_jwt(
     try:
         if len(parts) != 3:
             raise ValueError
-        header = json.loads(b64url_decode(parts[0]), parse_constant=_reject_constant)
-        payload = json.loads(b64url_decode(parts[1]), parse_constant=_reject_constant)
+        # RFC 7515 §5.2: both segments are UTF-8; json.loads(bytes) would also
+        # accept UTF-16 and UTF-32.
+        header = json.loads(b64url_decode(parts[0]).decode("utf-8"))
+        payload = json.loads(b64url_decode(parts[1]).decode("utf-8"))
         if not isinstance(header, dict) or not isinstance(payload, dict):
             raise ValueError
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise ValueError("malformed-credential", "not a compact JWS") from e
+    try:
+        check_json_profile(header)
+        check_json_profile(payload)
+    except ValueError as e:
+        raise ValueError("malformed-credential", str(e)) from e
     if header.get("typ") != typ:
         raise ValueError("unexpected-typ", str(header.get("typ")))
     alg = header.get("alg")
@@ -540,11 +566,9 @@ def verify_did_signed_jwt(
 
 def _check_client_data(e: dict, challenge: str, origins: list[str], depth: int) -> None:
     try:
-        cd = json.loads(
-            b64url_decode(e["clientDataJSON"]).decode("utf-8"),
-            parse_constant=_reject_constant,
-        )
-    except (ValueError, UnicodeDecodeError) as err:
+        cd = json.loads(b64url_decode(e["clientDataJSON"]).decode("utf-8"))
+        check_json_profile(cd)
+    except (ValueError, RecursionError) as err:
         raise _Fail("client-data-invalid", depth, "clientDataJSON is not JSON") from err
     if not isinstance(cd, dict):
         raise _Fail("client-data-invalid", depth)
@@ -624,24 +648,15 @@ def _is_str(v: Any) -> bool:
     return isinstance(v, str) and len(v) > 0
 
 
-# A JSON integer: an integral number inside the IEEE 754 safe range, so that
-# both runtimes accept the same values. JSON.parse cannot tell 1 from 1.0 and
-# loses precision beyond 2^53; JCS serialises both forms identically.
-_MAX_SAFE_INTEGER = 2**53 - 1
-
-
 def _is_int(v: Any) -> bool:
+    """A JSON integer: integral and within ±(2^53 − 1), so that both runtimes
+    accept the same values (JSON.parse cannot tell 1 from 1.0, and JCS
+    serialises both forms identically)."""
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         return False
     if isinstance(v, float) and not v.is_integer():
         return False
-    return abs(v) <= _MAX_SAFE_INTEGER
-
-
-def _reject_constant(name: str) -> Any:
-    """``json.loads`` hook: ``NaN`` and ``Infinity`` are not JSON (RFC 8259 §6)
-    and have no JCS form. ``JSON.parse`` rejects them, so this side must too."""
-    raise ValueError(f"non-finite JSON constant {name}")
+    return abs(v) <= MAX_JSON_NUMBER
 
 
 def _parse_evidence(e: Any, depth: int) -> dict:
@@ -863,7 +878,7 @@ def replay_trust_anchor_key_log(
     replay consults. A logged credential's ``memberOf`` entries are the trust
     anchor DID or one of *programme_dids*.
 
-    Raises ``ValueError("key-log-invalid", detail)`` on the first violation.
+    Raises :class:`KeyLogError` on the first violation.
     """
     _check_bound("max_path_length", max_path_length)
     vcts = tuple(MEMBER_VCTS if member_vcts is None else member_vcts)
@@ -876,16 +891,17 @@ def replay_trust_anchor_key_log(
     )
     rp = _read_relying_party(ta_doc)
     if rp is None:
-        raise ValueError(
-            "key-log-invalid", "trust anchor document has no relying party service"
-        )
+        raise KeyLogError("trust anchor document has no relying party service")
 
     def resolve(did: str) -> dict:
         # Every logged credential is issued by the trust anchor: one document.
-        return json.loads(json.dumps(ta_doc)) if did == ta else resolve_did(did)
+        # Any other DID comes from the untrusted log and is never resolved.
+        if did != ta:
+            raise ValueError(f"{did} is not the trust anchor")
+        return json.loads(json.dumps(ta_doc))
 
     if not isinstance(entries, list):
-        raise ValueError("key-log-invalid", "the key log is not an array")
+        raise KeyLogError("the key log is not an array")
     ops: list[tuple[int, str, dict]] = []
     jtis: set[str] = set()
     bootstrap_digests: set[str] = set()
@@ -894,8 +910,8 @@ def replay_trust_anchor_key_log(
     prev_at: int | None = None
     for i, entry in enumerate(entries):
 
-        def invalid(detail: str, i: int = i) -> ValueError:
-            return ValueError("key-log-invalid", f"entry {i + 1}: {detail}")
+        def invalid(detail: str, i: int = i) -> KeyLogError:
+            return KeyLogError(f"entry {i + 1}: {detail}")
 
         if (
             not isinstance(entry, dict)
@@ -1058,7 +1074,7 @@ def _challenge(payload: dict, e: dict, depth: int, max_path_length: int) -> str:
         )
     except MerklePathError as err:
         raise _Fail("malformed-evidence", depth, str(err)) from err
-    except ValueError as err:  # a payload value with no JCS form
+    except ValueError as err:  # outside the JSON profile, or no JCS form
         raise _Fail("malformed-credential", depth, str(err)) from err
 
 

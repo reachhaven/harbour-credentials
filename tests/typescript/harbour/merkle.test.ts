@@ -14,7 +14,9 @@ import {
   foldPath,
   hashNode,
   inclusionPath,
+  checkJsonProfile,
   DEFAULT_MAX_PATH_LENGTH,
+  MAX_JSON_DEPTH,
   MerklePathError,
   merkleRoot,
   payloadDigestBytes,
@@ -31,6 +33,27 @@ describe("payload digest", () => {
   it("is SHA-256 of the JCS form without evidence and proof", () => {
     const expected = createHash("sha256").update('{"a":"x","b":1}').digest();
     expect(Buffer.from(payloadDigestBytes({ b: 1, a: "x", evidence: [1], proof: {} }))).toEqual(expected);
+  });
+});
+
+describe("the JSON profile (§3)", () => {
+  const nested = (levels: number) => {
+    let value: unknown = 1;
+    for (let i = 1; i < levels; i++) value = [value];
+    return { x: value };
+  };
+  it("bounds nesting at 64, a cycle included", () => {
+    expect(() => checkJsonProfile(nested(MAX_JSON_DEPTH))).not.toThrow();
+    expect(() => checkJsonProfile(nested(MAX_JSON_DEPTH + 1))).toThrow("nests deeper than 64");
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => payloadDigestBytes(cyclic)).toThrow("nests deeper than 64");
+  });
+  it.each([2 ** 53 - 1, -(2 ** 53 - 1), 0.5, -0, 1e-300])("accepts %d", (n) => {
+    expect(() => checkJsonProfile({ x: [n] })).not.toThrow();
+  });
+  it.each([2 ** 53, -(2 ** 53), 1e16, Infinity, NaN])("refuses %d", (n) => {
+    expect(() => payloadDigestBytes({ x: [n] })).toThrow("not within");
   });
 });
 
@@ -116,6 +139,18 @@ describe("fold", () => {
         expect(() => verifyInclusion(leaf, path, leaf, bound as never)).toThrow(RangeError);
       }
     }
+  });
+});
+
+describe("buildBatch and the path bound (§5.2)", () => {
+  const payloads = (n: number) => Array.from({ length: n }, (_, i) => ({ i }));
+  const longest = (paths: unknown[][]) => Math.max(...paths.map((p) => p.length));
+  it("builds only what a verifier with that bound accepts", () => {
+    expect(longest(buildBatch(payloads(4), 2).paths)).toBe(2);
+    expect(() => buildBatch(payloads(5), 2)).toThrow(MerklePathError);
+    expect(longest(buildBatch(payloads(5), 3).paths)).toBe(3);
+    expect(() => buildBatch(payloads(2 ** DEFAULT_MAX_PATH_LENGTH + 1))).toThrow(MerklePathError);
+    expect(() => buildBatch(payloads(4), -1)).toThrow(RangeError);
   });
 });
 

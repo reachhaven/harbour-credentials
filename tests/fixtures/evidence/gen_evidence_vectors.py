@@ -42,6 +42,7 @@ from joserfc import jws
 
 from harbour._crypto import import_private_key
 from harbour.evidence import (
+    CREDENTIAL_JWT_TYP,
     KEY_LOG_SERVICE_TYPE,
     RELYING_PARTY_SERVICE_TYPE,
     build_webauthn_evidence,
@@ -53,7 +54,12 @@ from harbour.evidence import (
     verify_evidence_chain,
     verify_instruction_evidence,
 )
-from harbour.merkle import b64url_decode, b64url_encode, build_batch
+from harbour.merkle import (
+    DEFAULT_MAX_PATH_LENGTH,
+    b64url_decode,
+    b64url_encode,
+    build_batch,
+)
 from harbour.sd_jwt import build_sd_jwt_payload, sign_sd_jwt
 
 OUT = Path(__file__).with_name("evidence-vectors.json")
@@ -373,14 +379,20 @@ class Tenant:
         typ: str,
         kid: str | None = None,
         alg: str = "ES256",
+        extra_member: str | None = None,
     ) -> str:
         """Sign *payload* as is with an arbitrary header (negative cases).
 
         Any *alg* other than ES256 yields a forged token with a bogus
         signature: the verifier must reject the header before verifying.
+        *extra_member* is raw JSON text such as ``"x": 1e400`` appended to the
+        payload object, for values ``json.dumps`` cannot write.
         """
         header = {"alg": alg, "typ": typ, "kid": kid or self.kid(payload["iss"])}
-        body = json.dumps(payload, ensure_ascii=False).encode()
+        text = json.dumps(payload, ensure_ascii=False)
+        if extra_member is not None:
+            text = f"{text[:-1]}, {extra_member}}}"
+        body = text.encode()
         if alg != "ES256":
             return (
                 b64url_encode(json.dumps(header).encode())
@@ -401,13 +413,14 @@ class Tenant:
         approver_credential: str | None = None,
         *,
         kind: str = "approval",
+        max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
         **assert_kwargs,
     ) -> list[tuple[dict, list[str], dict]]:
         """One assertion over the root of *prepared*; returns the evidence per payload.
 
         A batch of one is ordinary single-payload evidence (no ``merklePath``).
         """
-        batch = build_batch([p for p, _ in prepared])
+        batch = build_batch([p for p, _ in prepared], max_path_length)
         assertion = passkey.assert_(batch["challenge"], **assert_kwargs)
         return [
             (
@@ -975,6 +988,47 @@ def generate() -> dict[str, Any]:
         "Issuer JWT with typ vc+sd-jwt: evidence chains require dc+sd-jwt.",
         tenant.sign_raw(member.payload, typ="vc+sd-jwt"),
     )
+    for name, member_text, description in [
+        (
+            "number-unsafe-integer",
+            '"x": 9007199254740993',
+            "A claim holds an integer beyond 2^53 - 1, which JSON.parse rounds.",
+        ),
+        (
+            "number-overflow",
+            '"x": 1e400',
+            "A claim holds a number that overflows to infinity.",
+        ),
+        (
+            "number-large-float",
+            '"x": 1e16',
+            "A claim holds a number beyond 2^53 - 1 written with an exponent.",
+        ),
+        (
+            "nesting-too-deep",
+            '"x": ' + "[" * 64 + "]" * 64,
+            "A claim nests arrays 64 deep, 65 with the payload object.",
+        ),
+    ]:
+        credential_case(
+            name,
+            description,
+            tenant.sign_raw(
+                member.payload, typ=CREDENTIAL_JWT_TYP, extra_member=member_text
+            ),
+        )
+        assert cases[-1]["expected"]["reason"] == "malformed-credential", cases[-1]
+    utf16_header = {"alg": "ES256", "typ": CREDENTIAL_JWT_TYP, "kid": "#key-1"}
+    credential_case(
+        "utf16-segments",
+        "Header and payload are UTF-16 JSON; RFC 7515 requires UTF-8.",
+        ".".join(
+            b64url_encode(json.dumps(part).encode("utf-16"))
+            for part in (utf16_header, member.payload)
+        )
+        + ".AA~",
+    )
+    assert cases[-1]["expected"]["reason"] == "malformed-credential", cases[-1]
     _, stranger = tenant.issue(
         tenant.prepare_organisation(acme, "Acme GmbH"), SoftAuthenticator(), by_ta
     )
@@ -1253,6 +1307,7 @@ def generate() -> dict[str, Any]:
         [tenant.prepare_member(acme, "member", SoftAuthenticator())]
         + [({"n": i}, []) for i in range(1024)],
         *by(acme_admin),
+        max_path_length=11,
     )[:1]
     assert len(big_evidence["merklePath"]) == 11
     big_token = tenant.sign(big_payload, big_disclosures, [big_evidence])

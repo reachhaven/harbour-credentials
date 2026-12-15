@@ -3,12 +3,14 @@
 import copy
 import importlib.util
 import json
+import pickle
 from pathlib import Path
 
 import pytest
 
 from harbour.evidence import (
     EvidenceChainResult,
+    KeyLogError,
     _der_to_raw,
     evidence_challenge,
     payload_digest,
@@ -241,6 +243,27 @@ class TestEdges:
         )
         assert (result.reason, result.depth) == ("did-resolution-failed", 0)
 
+    def test_payload_without_jcs_form(self, eco):
+        """Before signing, a payload that cannot be canonicalised is a result, not
+        an exception (the JWT path refuses such numbers when decoding, §4.3 step 1)."""
+        t, gen = eco["tenant"], eco["gen"]
+        member = t.prepare_member(eco["acme"], "member", gen.SoftAuthenticator())
+        [(p, _, e)] = t.approve_batch(
+            [member], eco["admin_key"], eco["by_admin"], eco["admin_jwt"]
+        )
+        cyclic = {}
+        cyclic["self"] = cyclic
+        for value, detail in (
+            (float("inf"), "a number is not within ±(2^53 − 1)"),
+            (cyclic, "JSON nests deeper than 64"),
+        ):
+            result = verify_evidence_for_payload({**p, "x": value}, e, **eco["opts"])
+            assert (result.reason, result.depth, result.detail) == (
+                "malformed-credential",
+                0,
+                detail,
+            )
+
     def test_issued_in_future(self, eco):
         t, gen = eco["tenant"], eco["gen"]
         member = t.prepare_member(
@@ -425,13 +448,53 @@ class TestKeyLog:
         assert key["sub"] and key["jwk"]["kty"]
 
     def test_replay_rejects_a_non_array(self, eco):
-        with pytest.raises(ValueError) as error:
+        with pytest.raises(KeyLogError) as error:
             replay_trust_anchor_key_log(
                 {"entries": []},
                 trust_anchor_did=eco["tenant"].trust_anchor,
                 resolve_did=eco["tenant"].resolve_did,
             )
-        assert error.value.args[0] == "key-log-invalid"
+        assert isinstance(error.value, ValueError)
+        assert error.value.args == ("key-log-invalid", "the key log is not an array")
+        assert error.value.detail == "the key log is not an array"
+        error.value.add_note("while replaying")
+        copied = pickle.loads(pickle.dumps(error.value))
+        assert (type(copied), copied.args) == (KeyLogError, error.value.args)
+        assert copied.__notes__ == ["while replaying"]
+
+    def test_replay_resolves_no_did_the_log_names(self):
+        """An untrusted log cannot make the verifier resolve another DID."""
+        ta = VECTORS["trustAnchorDid"]
+        [case] = [
+            c for c in VECTORS["cases"] if c["name"] == "key-log-foreign-credential"
+        ]
+        documents = static_resolver(VECTORS["didDocuments"])
+        resolved = []
+
+        def resolve(did):
+            resolved.append(did)
+            return documents(did)
+
+        with pytest.raises(KeyLogError):
+            replay_trust_anchor_key_log(
+                case["keyLogs"][ta], trust_anchor_did=ta, resolve_did=resolve
+            )
+        assert set(resolved) == {ta}
+
+    def test_replay_refuses_an_entry_outside_the_json_profile(self):
+        """A deeply nested entry is invalid, not a RecursionError."""
+        ta = VECTORS["trustAnchorDid"]
+        log = copy.deepcopy(VECTORS["keyLogs"][ta])
+        deep = 1
+        for _ in range(3000):
+            deep = [deep]
+        log[0]["material"]["x"] = deep
+        with pytest.raises(KeyLogError, match="nests deeper than 64"):
+            replay_trust_anchor_key_log(
+                log,
+                trust_anchor_did=ta,
+                resolve_did=static_resolver(VECTORS["didDocuments"]),
+            )
 
 
 class TestSigningKeyRotation:

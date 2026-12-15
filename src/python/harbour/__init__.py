@@ -30,6 +30,8 @@ _MERKLE = (
     "MerklePathError",
     "DEFAULT_MAX_PATH_LENGTH",
     "EXCLUDED_DIGEST_KEYS",
+    "MAX_JSON_DEPTH",
+    "check_json_profile",
 )
 _EVIDENCE = (
     "CREDENTIAL_JWT_TYP",
@@ -44,6 +46,7 @@ _EVIDENCE = (
     "Approver",
     "EvidenceChainResult",
     "TrustAnchorKeys",
+    "KeyLogError",
     "payload_digest",
     "evidence_challenge",
     "passkey_vm_id",

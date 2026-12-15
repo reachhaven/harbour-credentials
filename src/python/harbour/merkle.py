@@ -51,7 +51,9 @@ __all__ = [
     "NODE_PREFIX",
     "EXCLUDED_DIGEST_KEYS",
     "DEFAULT_MAX_PATH_LENGTH",
+    "MAX_JSON_DEPTH",
     "MerklePathError",
+    "check_json_profile",
     "b64url_encode",
     "b64url_decode",
     "payload_digest_bytes",
@@ -72,6 +74,12 @@ EXCLUDED_DIGEST_KEYS = ("evidence", "proof")
 # Spec §5.2: at most 2^10 = 1024 payloads per assertion unless the verifier
 # raises the bound.
 DEFAULT_MAX_PATH_LENGTH = 10
+
+# Spec §3: every JSON value that is parsed or digested nests containers at most
+# this deep (RFC 8259 §9 lets a parser limit nesting), and every number in it
+# is within ±(2^53 − 1), so that both runtimes read the same values.
+MAX_JSON_DEPTH = 64
+MAX_JSON_NUMBER = 2**53 - 1
 
 _B64URL = re.compile(r"^[A-Za-z0-9_-]*$")
 
@@ -96,10 +104,39 @@ def b64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
 
+def check_json_profile(value: Any) -> None:
+    """Raise :class:`ValueError` when *value* is outside the JSON profile of
+    spec §3: containers nested more than ``MAX_JSON_DEPTH`` deep (a cycle
+    included), or a number that is not finite or exceeds 2^53 − 1 in
+    magnitude."""
+
+    def walk(v: Any, depth: int) -> None:
+        if isinstance(v, bool):
+            return
+        if isinstance(v, (int, float)):
+            if v != v or abs(v) > MAX_JSON_NUMBER:
+                raise ValueError("a number is not within ±(2^53 − 1)")
+            return
+        if isinstance(v, dict):
+            children = v.values()
+        elif isinstance(v, (list, tuple)):
+            children = v
+        else:
+            return
+        if depth == 0:
+            raise ValueError(f"JSON nests deeper than {MAX_JSON_DEPTH}")
+        for child in children:
+            walk(child, depth - 1)
+
+    walk(value, MAX_JSON_DEPTH)
+
+
 def payload_digest_bytes(payload: dict[str, Any]) -> bytes:
     """``SHA-256(UTF-8(JCS(payload without evidence/proof)))``: the leaf, and
-    the WebAuthn challenge of single-payload evidence."""
+    the WebAuthn challenge of single-payload evidence. Raises
+    :class:`ValueError` for a payload outside the JSON profile (§3)."""
     signed = {k: v for k, v in payload.items() if k not in EXCLUDED_DIGEST_KEYS}
+    check_json_profile(signed)
     return hashlib.sha256(canonical_json(signed).encode("utf-8")).digest()
 
 
@@ -137,9 +174,13 @@ def inclusion_path(leaves: list[bytes], index: int) -> list[dict[str, str]]:
     """
     if not 0 <= index < len(leaves):
         raise IndexError(f"leaf index {index} out of range for batch of {len(leaves)}")
+    return _path(_build_levels(leaves), index)
+
+
+def _path(levels: list[list[bytes]], index: int) -> list[dict[str, str]]:
     path: list[dict[str, str]] = []
     idx = index
-    for level in _build_levels(leaves)[:-1]:
+    for level in levels[:-1]:
         if idx % 2 == 0:
             if idx + 1 < len(level):
                 path.append(
@@ -150,6 +191,17 @@ def inclusion_path(leaves: list[bytes], index: int) -> list[dict[str, str]]:
             path.append({"hash": b64url_encode(level[idx - 1]), "position": "left"})
         idx //= 2
     return path
+
+
+def _check_max_path_length(max_path_length: Any) -> None:
+    if (
+        isinstance(max_path_length, bool)
+        or not isinstance(max_path_length, int)
+        or max_path_length < 0
+    ):
+        raise ValueError(
+            f"max_path_length must be a non-negative integer, not {max_path_length!r}"
+        )
 
 
 def fold_path(
@@ -163,14 +215,7 @@ def fold_path(
     "position": "left"|"right"}``, and :class:`ValueError` when
     *max_path_length* is not a non-negative integer.
     """
-    if (
-        isinstance(max_path_length, bool)
-        or not isinstance(max_path_length, int)
-        or max_path_length < 0
-    ):
-        raise ValueError(
-            f"max_path_length must be a non-negative integer, not {max_path_length!r}"
-        )
+    _check_max_path_length(max_path_length)
     if path is None:
         return leaf
     if not isinstance(path, list):
@@ -210,19 +255,32 @@ def verify_inclusion(
         return False
 
 
-def build_batch(payloads: list[dict[str, Any]]) -> dict[str, Any]:
+def build_batch(
+    payloads: list[dict[str, Any]], max_path_length: int = DEFAULT_MAX_PATH_LENGTH
+) -> dict[str, Any]:
     """Compute the challenge and every ``merklePath`` for a batch of payloads.
 
     Returns ``{"challenge": <b64url root>, "leaves": [<b64url>, ...],
     "paths": [[{hash, position}, ...], ...]}`` with ``leaves[i]`` and
     ``paths[i]`` aligned to ``payloads[i]``. ``challenge`` is what the approver's
     passkey signs (``clientDataJSON.challenge``).
+
+    Raises :class:`MerklePathError` when a path would be longer than
+    *max_path_length*, which a verifier with that bound rejects (§5.2): raise
+    it only for verifiers that raise theirs.
     """
+    _check_max_path_length(max_path_length)
+    if max(len(payloads) - 1, 0).bit_length() > max_path_length:
+        raise MerklePathError(
+            f"a batch of {len(payloads)} payloads needs paths longer than "
+            f"{max_path_length}"
+        )
     leaves = [payload_digest_bytes(p) for p in payloads]
+    levels = _build_levels(leaves)
     return {
-        "challenge": b64url_encode(merkle_root(leaves)),
+        "challenge": b64url_encode(levels[-1][0]),
         "leaves": [b64url_encode(leaf) for leaf in leaves],
-        "paths": [inclusion_path(leaves, i) for i in range(len(leaves))],
+        "paths": [_path(levels, i) for i in range(len(leaves))],
     }
 
 
@@ -258,11 +316,21 @@ Examples:
   python -m harbour.merkle batch payloads.json   # challenge, leaves and paths
         """,
     )
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("file", help="JSON payload or list of payloads")
+    common.add_argument(
+        "--max-path-length",
+        type=int,
+        default=DEFAULT_MAX_PATH_LENGTH,
+        help="the verifiers' path bound (default %(default)s, §5.2)",
+    )
     sub = parser.add_subparsers(dest="command", help="Available commands")
-    root_p = sub.add_parser("root", help="Print the base64url challenge (Merkle root)")
-    root_p.add_argument("file", help="JSON payload or list of payloads")
-    batch_p = sub.add_parser("batch", help="Print challenge, leaves and all paths")
-    batch_p.add_argument("file", help="JSON payload or list of payloads")
+    sub.add_parser(
+        "root", parents=[common], help="Print the base64url challenge (Merkle root)"
+    )
+    sub.add_parser(
+        "batch", parents=[common], help="Print challenge, leaves and all paths"
+    )
 
     args = parser.parse_args()
     if args.command is None:
@@ -270,10 +338,14 @@ Examples:
         sys.exit(0)
 
     payloads = _load_payloads(Path(args.file))
+    try:
+        batch = build_batch(payloads, args.max_path_length)
+    except ValueError as err:
+        parser.error(str(err))
     if args.command == "root":
-        print(build_batch(payloads)["challenge"])
+        print(batch["challenge"])
     elif args.command == "batch":
-        print(json.dumps(build_batch(payloads), indent=2))
+        print(json.dumps(batch, indent=2))
 
 
 if __name__ == "__main__":
