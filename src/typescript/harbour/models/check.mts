@@ -92,10 +92,10 @@ for (const plan of PLANS) {
   if (plan.invariants.join() !== original.invariants.join()) problems.push(`${plan.main} must check the invariants of ${original.main}`);
 }
 
-// A guarantee "A implies B" is evidence only where A is reached: some module that checks it must plan the
-// observation that shows A.
+// A guarantee "A implies B" is evidence only where A is reached: some module that checks it, and that finishes at
+// its bounds, must plan the observation that shows A.
 for (const [guarantee, premise] of Object.entries(PREMISES)) {
-  const shows = PLANS.filter((p) => p.invariants.includes(guarantee))
+  const shows = PLANS.filter((p) => p.invariants.includes(guarantee) && !p.unfinished)
     .some((p) => observationsOf(p.spec, p.main).includes(premise) && !p.unreached.includes(premise));
   if (!shows) problems.push(`${guarantee}: no module that checks it plans ${premise}, which shows its premise, as reached`);
 }

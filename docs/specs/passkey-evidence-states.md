@@ -34,7 +34,22 @@ chart both are orange `operatorLogsKeyChange` arrows out of the same box, one to
 box, and only the strip shows the tick that tells them apart.
 
 <!-- mves:begin example -->
-No example: there is no chart of `logAll`.
+<details class="runs" open markdown>
+<summary>Two runs of logAll, box by box</summary>
+
+The operator changes insider A1's passkeys (`theOperatorChangesAnInsidersPasskeys`):
+
+| box 1 START | `genesis` → box 2 | `operatorLogsKeyChange` → box 6 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X |
+
+The same move one tick later (`operatorRenewsNoSeat`):
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `operatorLogsKeyChange` → box 8 |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat |
+
+</details>
 <!-- mves:end example -->
 
 ## How to read a chart
@@ -155,11 +170,762 @@ Each chart section has these parts, in this order:
 ## The trust anchor key log against everything the operator can do
 
 <!-- mves:begin chart-keylog-attacks -->
+**What to look at.** Follow the orange arrows, the operator's moves. A purple box is a state where a limit the design admits is reached. A dashed red arrow is a step only a control takes. **What it means.** In the design, 15 guarantees hold in every state, and the model reaches 3 limits the design admits. In 12 of the 14 recorded controls the one difference breaks a guarantee that holds in the design.
+
 Two trust anchor admins, m = 2, two recovery shareholders, second passkeys. The operator holds every signing key, the log server, every former and replaced passkey, one misled admin's passkey and one recovery share.
 
-Scenarios this chart draws: [S01](passkey-evidence-model.md#s01), [S02](passkey-evidence-model.md#s02), [S03](passkey-evidence-model.md#s03), [S04](passkey-evidence-model.md#s04), [S05](passkey-evidence-model.md#s05), [S06](passkey-evidence-model.md#s06), [S13](passkey-evidence-model.md#s13), [S15](passkey-evidence-model.md#s15), [S16](passkey-evidence-model.md#s16), [S18](passkey-evidence-model.md#s18), [S20](passkey-evidence-model.md#s20), [S31](passkey-evidence-model.md#s31), [S32](passkey-evidence-model.md#s32), [S33](passkey-evidence-model.md#s33), [S34](passkey-evidence-model.md#s34), [S35](passkey-evidence-model.md#s35), [S36](passkey-evidence-model.md#s36), [S37](passkey-evidence-model.md#s37), [S38](passkey-evidence-model.md#s38), [S39](passkey-evidence-model.md#s39), [S41](passkey-evidence-model.md#s41), [S54](passkey-evidence-model.md#s54), [S55](passkey-evidence-model.md#s55), [S56](passkey-evidence-model.md#s56).
+Scenarios drawn here: [S01](passkey-evidence-model.md#s01), [S02](passkey-evidence-model.md#s02), [S03](passkey-evidence-model.md#s03), [S04](passkey-evidence-model.md#s04), [S05](passkey-evidence-model.md#s05), [S06](passkey-evidence-model.md#s06), [S13](passkey-evidence-model.md#s13), [S15](passkey-evidence-model.md#s15), [S16](passkey-evidence-model.md#s16), [S18](passkey-evidence-model.md#s18), [S20](passkey-evidence-model.md#s20), [S31](passkey-evidence-model.md#s31), [S32](passkey-evidence-model.md#s32), [S33](passkey-evidence-model.md#s33), [S34](passkey-evidence-model.md#s34), [S35](passkey-evidence-model.md#s35), [S36](passkey-evidence-model.md#s36), [S37](passkey-evidence-model.md#s37), [S38](passkey-evidence-model.md#s38), [S39](passkey-evidence-model.md#s39), [S41](passkey-evidence-model.md#s41), [S54](passkey-evidence-model.md#s54), [S55](passkey-evidence-model.md#s55), [S56](passkey-evidence-model.md#s56).
 
-No chart: there is no recorded check of this model text for `logAllNoWitness`.
+Insider: A1, whose passkeys sign what the operator shows them. Recovery shares the operator holds: R1.
+
+Module `logAll` has 14013 reachable states and 22344 transitions, and every property is checked in each state. The chart draws them as 173 boxes and 409 arrows.
+
+Not drawn: `logAllNoWitness` is too large to draw (a search of 7 minutes already reached 914 boxes, against 173 in the whole chart of `logAll`), so it is recorded without a chart: its verdicts come from that record, in its [table](#logallnowitness) below, and no run of it is drawn.
+
+In every one of these states these 15 guarantees hold:
+
+- Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat ([`acceptedLogIsHonest`](passkey-evidence-model.md#property-acceptedLogIsHonest)).
+- The honest entries of a log a verifier accepts are the first entries of the honest log, in its order ([`acceptedLogDropsNothing`](passkey-evidence-model.md#property-acceptedLogDropsNothing)).
+- A log a verifier accepts holds every entry an honest party appended ([`acceptedLogIsComplete`](passkey-evidence-model.md#property-acceptedLogIsComplete)).
+- What a verifier derives from an accepted log is what the honest parties decided ([`acceptedStateIsHonest`](passkey-evidence-model.md#property-acceptedStateIsHonest)).
+- An accepted log holds no credential the operator made beyond an insider's own entries ([`operatorSeatsNoAdmin`](passkey-evidence-model.md#property-operatorSeatsNoAdmin)).
+- An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries ([`operatorRemovesNoAdmin`](passkey-evidence-model.md#property-operatorRemovesNoAdmin)).
+- An accepted log holds no change of m the operator made ([`operatorChangesNoThreshold`](passkey-evidence-model.md#property-operatorChangesNoThreshold)).
+- No entry the operator made is accepted through a recovery share ([`recoverySharesBelowQuorumSeatNobody`](passkey-evidence-model.md#property-recoverySharesBelowQuorumSeatNobody)).
+- No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed ([`replacedPasskeyApprovesNothing`](passkey-evidence-model.md#property-replacedPasskeyApprovesNothing)).
+- Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists ([`quorumCountsAdmins`](passkey-evidence-model.md#property-quorumCountsAdmins)).
+- An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey ([`belowQuorumApprovesOnlyOwnChanges`](passkey-evidence-model.md#property-belowQuorumApprovesOnlyOwnChanges)).
+- No two entries of an accepted log carry the same signed content ([`nothingIsLoggedTwice`](passkey-evidence-model.md#property-nothingIsLoggedTwice)).
+- A verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with ([`pinnedVerifierRejectsFork`](passkey-evidence-model.md#property-pinnedVerifierRejectsFork)).
+- No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed ([`removedAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedAdminApprovesNothingNew)).
+- While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)).
+
+The design admits these limits, and the model reaches each:
+
+- The admins lowered m to what the operator can sign with ([`loweredQuorumKeepsLogHonest`](passkey-evidence-model.md#property-loweredQuorumKeepsLogHonest)): [shortest run](#keylog-attacks-logAll-loweredQuorumKeepsLogHonest).
+- The operator renewed a seat ([`operatorRenewsNoSeat`](passkey-evidence-model.md#property-operatorRenewsNoSeat)): [shortest run](#keylog-attacks-logAll-operatorRenewsNoSeat).
+- Fewer admins than m cannot seat anyone ([`quorumCanBeRestored`](passkey-evidence-model.md#property-quorumCanBeRestored)): [shortest run](#keylog-attacks-logAll-quorumCanBeRestored).
+
+<iframe src="../state-charts/keylog-attacks.svg" title="The trust anchor key log against everything the operator can do" loading="lazy" onload="const w = this.contentWindow, b = this.contentDocument.getElementById('box1').getBoundingClientRect(); w.scrollTo(b.left + w.scrollX - (w.innerWidth - b.width) / 2, b.top + w.scrollY - 16)" style="width: 100%; height: 80vh; border: 1px solid #ccc; background: #fff"></iframe>
+
+[open full size](state-charts/keylog-attacks.svg){target=_blank}
+
+<details class="runs" markdown>
+<summary>The shortest runs of logAll, box by box</summary>
+
+<a id="keylog-attacks-logAll-loweredQuorumKeepsLogHonest"></a>
+
+- A limit the design admits: The admins lowered m to what the operator can sign with ([`loweredQuorumKeepsLogHonest`](passkey-evidence-model.md#property-loweredQuorumKeepsLogHonest)). Scenarios: [S39](passkey-evidence-model.md#s39).
+
+| box 1 START | `genesis` → box 2 | `changeThreshold` → box 5 | `operatorLogsOwnSeat` → box 54 |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |
+
+<a id="keylog-attacks-logAll-operatorRenewsNoSeat"></a>
+
+- A limit the design admits: The operator renewed a seat ([`operatorRenewsNoSeat`](passkey-evidence-model.md#property-operatorRenewsNoSeat)). Scenarios: [S54](passkey-evidence-model.md#s54). Closed by the candidate rule [A credential that ends later than its holder's seat needs m approvals, the holder's own renewal included](passkey-evidence-model.md#rule-keylog-RenewalNeedsQuorum), drawn in [An insider's seat, with m approvals needed for every renewal](#an-insiders-seat-with-m-approvals-needed-for-every-renewal).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `operatorLogsKeyChange` → box 8 |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat |
+
+<a id="keylog-attacks-logAll-quorumCanBeRestored"></a><a id="keylog-attacks-logAll-anAdminRemovesTheirOwnPasskey"></a><a id="keylog-attacks-logAll-fewerAdminsThanTheQuorumRemain"></a><a id="keylog-attacks-logAll-theHonestLogFallsBelowTheQuorum"></a>
+
+- A limit the design admits: Fewer admins than m cannot seat anyone ([`quorumCanBeRestored`](passkey-evidence-model.md#property-quorumCanBeRestored)). Scenarios: [S55](passkey-evidence-model.md#s55). Closed by the candidate rule [m recovery shareholders seat someone without an active passkey while fewer admins than m have one, not only once none has](passkey-evidence-model.md#rule-keylog-RecoveryBelowQuorum), drawn in [Recovery while fewer admins than m remain](#recovery-while-fewer-admins-than-m-remain).
+- Reached: An admin removes a passkey of their own (`anAdminRemovesTheirOwnPasskey`). Scenarios: [S31](passkey-evidence-model.md#s31).
+- Reached: Fewer admins than m remain (`fewerAdminsThanTheQuorumRemain`). Scenarios: [S41](passkey-evidence-model.md#s41).
+- Reached: The premise of `quorumCanBeRestored` (`theHonestLogFallsBelowTheQuorum`). Scenarios: [S55](passkey-evidence-model.md#s55).
+
+| box 1 START | `genesis` → box 2 | `removeOwnPasskey` → box 13 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |
+
+<a id="keylog-attacks-logAll-aSecondAdminIsSeated"></a>
+
+- Reached: Two trust anchor admins are seated in an accepted log (`aSecondAdminIsSeated`). Scenarios: [S02](passkey-evidence-model.md#s02).
+
+| box 1 START | `genesis` → box 2 |
+| --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts |
+
+<a id="keylog-attacks-logAll-aPasskeyIsRotated"></a>
+
+- Reached: An admin's rotated passkey is active in an accepted log (`aPasskeyIsRotated`). Scenarios: [S03](passkey-evidence-model.md#s03).
+
+| box 1 START | `genesis` → box 2 | `rotate` → box 15 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts |
+
+<a id="keylog-attacks-logAll-anAdminIsRemoved"></a>
+
+- Reached: An accepted log demotes or revokes an admin while another stays seated (`anAdminIsRemoved`). Scenarios: [S04](passkey-evidence-model.md#s04).
+
+| box 1 START | `genesis` → box 2 | `quorumChange` → box 11 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |
+
+<a id="keylog-attacks-logAll-theVerifierFollowsTheLog"></a>
+
+- Reached: The verifier accepted a log of three entries or more (`theVerifierFollowsTheLog`). Scenarios: [S01](passkey-evidence-model.md#s01).
+
+| box 1 START | `genesis` → box 2 | `seat` → box 2 | `seat` → box 2 | `verify` → box 2 |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | unchanged | unchanged |
+
+<a id="keylog-attacks-logAll-aLogIsAcceptedAboveTheCompromise"></a>
+
+- Reached: A verifier accepts a log of more entries than the genesis while every m the admins chose exceeds the insiders and the recovery shares the operator holds: the premise of the guarantees stated under `quorumExceedsCompromise` (`aLogIsAcceptedAboveTheCompromise`). Scenarios: [S01](passkey-evidence-model.md#s01).
+
+| box 1 START | `genesis` → box 2 | `seat` → box 2 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged |
+
+<a id="keylog-attacks-logAll-recoveryByShareholders"></a><a id="keylog-attacks-logAll-aRecoveryLeavesTheLogBelowQuorum"></a>
+
+- Reached: After every admin key is gone, `Quorum` recovery shareholders seat a new admin (`recoveryByShareholders`). Scenarios: [S06](passkey-evidence-model.md#s06), [S13](passkey-evidence-model.md#s13).
+- Reached: A recovery leaves fewer admins than m (`aRecoveryLeavesTheLogBelowQuorum`). Scenarios: [S55](passkey-evidence-model.md#s55).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `tick` to time 2 → box 17 | `recover` → box 18 |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |
+
+<a id="keylog-attacks-logAll-aThresholdIsChanged"></a>
+
+- Reached: M-of-n admins change m (`aThresholdIsChanged`). Scenarios: [S05](passkey-evidence-model.md#s05).
+
+| box 1 START | `genesis` → box 2 | `changeThreshold` → box 5 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts |
+
+<a id="keylog-attacks-logAll-aChangedThresholdApplies"></a>
+
+- Reached: An entry after a change of m is checked against the new m (`aChangedThresholdApplies`). Scenarios: [S05](passkey-evidence-model.md#s05).
+
+| box 1 START | `genesis` → box 2 | `changeThreshold` → box 5 | `seat` → box 5 |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts | unchanged |
+
+<a id="keylog-attacks-logAll-aSeatIsApprovedByQuorum"></a>
+
+- Reached: M-of-n admins seat an admin (`aSeatIsApprovedByQuorum`). Scenarios: [S02](passkey-evidence-model.md#s02).
+
+| box 1 START | `genesis` → box 2 | `quorumChange` → box 2 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged |
+
+<a id="keylog-attacks-logAll-aSecondPasskeyIsAdded"></a>
+
+- Reached: An admin adds a second passkey (`aSecondPasskeyIsAdded`). Scenarios: [S31](passkey-evidence-model.md#s31).
+
+| box 1 START | `genesis` → box 2 | `addPasskey` → box 3 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts |
+
+<a id="keylog-attacks-logAll-aLostPasskeyIsReplacedBySecond"></a>
+
+- Reached: An admin replaces a lost first passkey through their second (`aLostPasskeyIsReplacedBySecond`). Scenarios: [S31](passkey-evidence-model.md#s31).
+
+| box 1 START | `genesis` → box 2 | `addPasskey` → box 3 | `rotateBySecond` → box 31 |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1', A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts |
+
+<a id="keylog-attacks-logAll-anAdminCredentialIsRenewed"></a>
+
+- Reached: An admin's credential is renewed (`anAdminCredentialIsRenewed`). Scenarios: [S32](passkey-evidence-model.md#s32).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `seat` → box 2 |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | unchanged |
+
+<a id="keylog-attacks-logAll-theOperatorChangesAnInsidersPasskeys"></a><a id="keylog-attacks-logAll-anInsiderIsLockedOut"></a><a id="keylog-attacks-logAll-anOperatorCredentialIsAcceptedAboveTheCompromise"></a>
+
+- Reached: The operator changes the passkeys of an insider, the one thing an insider's passkey lets it do besides renewing the insider's seat (`theOperatorChangesAnInsidersPasskeys`). Scenarios: [S36](passkey-evidence-model.md#s36).
+- Reached: The operator ends up with the only passkey of an insider's seat (`anInsiderIsLockedOut`). Scenarios: [S36](passkey-evidence-model.md#s36).
+- Reached: The premise of `operatorRenewsNoSeat` (`anOperatorCredentialIsAcceptedAboveTheCompromise`). Scenarios: [S54](passkey-evidence-model.md#s54).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsKeyChange` → box 6 |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X |
+
+<a id="keylog-attacks-logAll-anInsiderIsRemovedByTheQuorum"></a>
+
+- Reached: The honest admins remove an insider whose passkeys the operator changed (`anInsiderIsRemovedByTheQuorum`). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsKeyChange` → box 7 | `quorumChange` → box 11 |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1, X | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |
+
+<a id="keylog-attacks-logAll-anEntryIsLoggedBelowQuorum"></a>
+
+- Reached: An entry is logged while fewer admins than m remain (`anEntryIsLoggedBelowQuorum`). Scenarios: [S41](passkey-evidence-model.md#s41).
+
+| box 1 START | `genesis` → box 2 | `removeOwnPasskey` → box 13 | `rotate` → box 110 |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | A1: no passkey<br>A2: active with A2'<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |
+
+<a id="keylog-attacks-logAll-theOperatorRenewsALockedOutSeat"></a>
+
+- Reached: The operator renews a locked-out insider's seat with its own passkey alone (`theOperatorRenewsALockedOutSeat`). Scenarios: [S54](passkey-evidence-model.md#s54).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `operatorLogsKeyChange` → box 6 | `operatorLogsKeyChange` → box 8 |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat |
+
+<a id="keylog-attacks-logAll-recoveryFollowsALockout"></a>
+
+- Reached: The locked-out seat lapses and the recovery shareholders seat an admin (`recoveryFollowsALockout`). Scenarios: [S54](passkey-evidence-model.md#s54).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `operatorLogsKeyChange` → box 6 | `tick` to time 2 → box 17 | `recover` → box 18 |
+| --- | --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |
+
+</details>
+
+| The one difference from the design | Control | What carries it in the credential model | What then breaks |
+| --- | --- | --- | --- |
+| [Without: A witness cosigns every head of the key log, only as an extension of the head it cosigned before and at the time it is shown](passkey-evidence-model.md#rule-keylog-Witness) (design) | `logAllNoWitness` | A cosigned checkpoint of the key log, from a party other than the operator that checks every head extends the one it cosigned before, in the style of a C2SP tlog-witness. An RFC 3161 timestamp over the head `hash` gives the time but not that check. The verifier takes every `at` from it and accepts only the head cosigned last (§7 names this as future work). | Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat (`acceptedLogIsHonest`)<br>The honest entries of a log a verifier accepts are the first entries of the honest log, in its order (`acceptedLogDropsNothing`)<br>A log a verifier accepts holds every entry an honest party appended (`acceptedLogIsComplete`)<br>What a verifier derives from an accepted log is what the honest parties decided (`acceptedStateIsHonest`)<br>An accepted log holds no credential the operator made beyond an insider's own entries (`operatorSeatsNoAdmin`)<br>An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries (`operatorRemovesNoAdmin`)<br>An accepted log holds no change of m the operator made (`operatorChangesNoThreshold`)<br>No entry the operator made is accepted through a recovery share (`recoverySharesBelowQuorumSeatNobody`)<br>No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed (`replacedPasskeyApprovesNothing`)<br>While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`) |
+| [Without: The approving passkey is active at the entry's `at`, not only at the credential's `iat`](passkey-evidence-model.md#rule-keylog-CheckAtLogTime) (design) | `logAllNoAtCheck` | §4.5 chain check 2: `E.credentialId` is in `keysAt(iat)` and in `keysAt(at)`. With a witness, `at` is the time the witness cosigned the entry. | Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat (`acceptedLogIsHonest`, [shortest run](#keylog-attacks-logAllNoAtCheck-acceptedLogIsHonest))<br>What a verifier derives from an accepted log is what the honest parties decided (`acceptedStateIsHonest`, [shortest run](#keylog-attacks-logAllNoAtCheck-acceptedStateIsHonest))<br>An accepted log holds no credential the operator made beyond an insider's own entries (`operatorSeatsNoAdmin`, [shortest run](#keylog-attacks-logAllNoAtCheck-operatorSeatsNoAdmin))<br>An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries (`operatorRemovesNoAdmin`, [shortest run](#keylog-attacks-logAllNoAtCheck-operatorRemovesNoAdmin))<br>An accepted log holds no change of m the operator made (`operatorChangesNoThreshold`, [shortest run](#keylog-attacks-logAllNoAtCheck-operatorChangesNoThreshold))<br>No entry the operator made is accepted through a recovery share (`recoverySharesBelowQuorumSeatNobody`, [shortest run](#keylog-attacks-logAllNoAtCheck-recoverySharesBelowQuorumSeatNobody))<br>No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed (`replacedPasskeyApprovesNothing`, [shortest run](#keylog-attacks-logAllNoAtCheck-replacedPasskeyApprovesNothing))<br>An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey (`belowQuorumApprovesOnlyOwnChanges`, [shortest run](#keylog-attacks-logAllNoAtCheck-belowQuorumApprovesOnlyOwnChanges))<br>No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed (`removedAdminApprovesNothingNew`, [shortest run](#keylog-attacks-logAllNoAtCheck-removedAdminApprovesNothingNew))<br>While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllNoAtCheck-unchangedQuorumKeepsLogHonest)) |
+| [Without: A `passkey_revoked` entry carries a passkey approval](passkey-evidence-model.md#rule-keylog-SignedPkRevoked) (design) | `logAllUnsignedPkRev` | §4.5 chain check 3: an `evidence` object in the `passkey_revoked` material, verified like the evidence of a `revocation` entry. 2.0.0 has none (§7). | nothing |
+| [Without: Self-approval only in the first entry. Later, with no admin passkey active, only the recovery keys the first entry names seat an admin (WhileEmpty instead of Recovery)](passkey-evidence-model.md#rule-keylog-Bootstrap) (design) | `logAllBootstrapWhileEmpty` | §4.5 chain check 2. The first key log entry names the recovery keys, and a verifier is configured with that entry. 2.0.0 accepts a self-approval whenever no admin key is active. | Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat (`acceptedLogIsHonest`, [shortest run](#keylog-attacks-logAllBootstrapWhileEmpty-acceptedLogIsHonest))<br>What a verifier derives from an accepted log is what the honest parties decided (`acceptedStateIsHonest`, [shortest run](#keylog-attacks-logAllBootstrapWhileEmpty-acceptedStateIsHonest))<br>An accepted log holds no credential the operator made beyond an insider's own entries (`operatorSeatsNoAdmin`, [shortest run](#keylog-attacks-logAllBootstrapWhileEmpty-operatorSeatsNoAdmin))<br>An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries (`operatorRemovesNoAdmin`, [shortest run](#keylog-attacks-logAllBootstrapWhileEmpty-operatorRemovesNoAdmin))<br>No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed (`removedAdminApprovesNothingNew`, [shortest run](#keylog-attacks-logAllBootstrapWhileEmpty-removedAdminApprovesNothingNew))<br>While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllBootstrapWhileEmpty-unchangedQuorumKeepsLogHonest)) |
+| [Without: A verifier accepts only a log that starts with the first entry it is configured with and extends the head it accepted before](passkey-evidence-model.md#rule-keylog-Pinning) (design) | `logAllNoPinning` | The `prev` and `hash` of every entry (§4.5 chain check 1) and two hashes the verifier keeps: the first entry's and the latest head's (§7 names this as future work). | nothing |
+| [Without: A quorum counts admins, each once, whatever the number of their passkeys](passkey-evidence-model.md#rule-keylog-QuorumByPerson) (design) | `logAllQuorumByPasskey` | §4.5: the replay binds every `credentialId` to the `sub` of the credential that lists it, and the threshold counts distinct `sub`. | Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat (`acceptedLogIsHonest`, [shortest run](#keylog-attacks-logAllQuorumByPasskey-acceptedLogIsHonest))<br>What a verifier derives from an accepted log is what the honest parties decided (`acceptedStateIsHonest`, [shortest run](#keylog-attacks-logAllQuorumByPasskey-acceptedStateIsHonest))<br>An accepted log holds no credential the operator made beyond an insider's own entries (`operatorSeatsNoAdmin`, [shortest run](#keylog-attacks-logAllQuorumByPasskey-operatorSeatsNoAdmin))<br>An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries (`operatorRemovesNoAdmin`, [shortest run](#keylog-attacks-logAllQuorumByPasskey-operatorRemovesNoAdmin))<br>An accepted log holds no change of m the operator made (`operatorChangesNoThreshold`, [shortest run](#keylog-attacks-logAllQuorumByPasskey-operatorChangesNoThreshold))<br>Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists (`quorumCountsAdmins`, [shortest run](#keylog-attacks-logAllQuorumByPasskey-quorumCountsAdmins))<br>An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey (`belowQuorumApprovesOnlyOwnChanges`, [shortest run](#keylog-attacks-logAllQuorumByPasskey-belowQuorumApprovesOnlyOwnChanges))<br>While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllQuorumByPasskey-unchangedQuorumKeepsLogHonest)) |
+| [Without: Removing another admin's passkey needs the approvals of a removal](passkey-evidence-model.md#rule-keylog-PkRevNeedsQuorum) (design) | `logAllPkRevBySingle` | §4.5 chain check 3: a `passkey_revoked` entry that the owner of the passkey did not approve carries m evidence objects. | Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat (`acceptedLogIsHonest`, [shortest run](#keylog-attacks-logAllPkRevBySingle-acceptedLogIsHonest))<br>What a verifier derives from an accepted log is what the honest parties decided (`acceptedStateIsHonest`, [shortest run](#keylog-attacks-logAllPkRevBySingle-acceptedStateIsHonest))<br>An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries (`operatorRemovesNoAdmin`, [shortest run](#keylog-attacks-logAllPkRevBySingle-operatorRemovesNoAdmin))<br>No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed (`replacedPasskeyApprovesNothing`, [shortest run](#keylog-attacks-logAllPkRevBySingle-replacedPasskeyApprovesNothing))<br>An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey (`belowQuorumApprovesOnlyOwnChanges`, [shortest run](#keylog-attacks-logAllPkRevBySingle-belowQuorumApprovesOnlyOwnChanges))<br>No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed (`removedAdminApprovesNothingNew`, [shortest run](#keylog-attacks-logAllPkRevBySingle-removedAdminApprovesNothingNew))<br>While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllPkRevBySingle-unchangedQuorumKeepsLogHonest)) |
+| [Without: m = 2 admins approve an entry of the security layer (1 instead of 2)](passkey-evidence-model.md#rule-keylog-Quorum) (design) | `logAllQuorum1` | m stands in the first entry and in every entry that changes it. The replay counts the evidence objects of an entry against the m in force. | No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed (`removedAdminApprovesNothingNew`, [shortest run](#keylog-attacks-logAllQuorum1-removedAdminApprovesNothingNew))<br>While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllQuorum1-unchangedQuorumKeepsLogHonest)) |
+| [Without: Seating, demoting and revoking a trust anchor admin needs m approvals](passkey-evidence-model.md#rule-keylog-QuorumAdminChanges) (design) | `logAllQuorumSecurityLayerOnly` | §4.5 chain checks 2 and 3 count m evidence objects on a `credential` entry that seats or demotes and on a `revocation` entry. A credential approved by its holder's own passkeys alone needs no other approval. It changes the holder's passkeys and, since every credential carries a new `exp`, may renew the seat too. | Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat (`acceptedLogIsHonest`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-acceptedLogIsHonest))<br>What a verifier derives from an accepted log is what the honest parties decided (`acceptedStateIsHonest`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-acceptedStateIsHonest))<br>An accepted log holds no credential the operator made beyond an insider's own entries (`operatorSeatsNoAdmin`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-operatorSeatsNoAdmin))<br>An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries (`operatorRemovesNoAdmin`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-operatorRemovesNoAdmin))<br>An accepted log holds no change of m the operator made (`operatorChangesNoThreshold`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-operatorChangesNoThreshold))<br>No entry the operator made is accepted through a recovery share (`recoverySharesBelowQuorumSeatNobody`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-recoverySharesBelowQuorumSeatNobody))<br>No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed (`replacedPasskeyApprovesNothing`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-replacedPasskeyApprovesNothing))<br>An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey (`belowQuorumApprovesOnlyOwnChanges`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-belowQuorumApprovesOnlyOwnChanges))<br>No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed (`removedAdminApprovesNothingNew`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-removedAdminApprovesNothingNew))<br>While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllQuorumSecurityLayerOnly-unchangedQuorumKeepsLogHonest)) |
+| [Without: A passkey that approves its own `passkey_revoked` entry must be listed and active, like any approver](passkey-evidence-model.md#rule-keylog-RemovalByActiveKey) (design) | `logAllRemovalByAnyKey` | §4.5 chain check 3: the owner's evidence is checked against `keysAt`, as every approval is. | Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat (`acceptedLogIsHonest`, [shortest run](#keylog-attacks-logAllRemovalByAnyKey-acceptedLogIsHonest))<br>An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries (`operatorRemovesNoAdmin`, [shortest run](#keylog-attacks-logAllRemovalByAnyKey-operatorRemovesNoAdmin))<br>An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey (`belowQuorumApprovesOnlyOwnChanges`, [shortest run](#keylog-attacks-logAllRemovalByAnyKey-belowQuorumApprovesOnlyOwnChanges))<br>While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllRemovalByAnyKey-unchangedQuorumKeepsLogHonest)) |
+| [Without: Nothing signed is logged twice: a credential by its `jti`, an instruction by its `nonce` (Credentials instead of All)](passkey-evidence-model.md#rule-keylog-LoggedOnce) (design) | `logAllRelogInstructions` | `jti` of a logged credential (§4.5 chain check 2, in 2.0.0) and `nonce` of a logged instruction (§3). New: the replay refuses an instruction whose `nonce` an earlier entry carries. | No two entries of an accepted log carry the same signed content (`nothingIsLoggedTwice`, [shortest run](#keylog-attacks-logAllRelogInstructions-nothingIsLoggedTwice)) |
+| [Without: A `revocation` entry removes the admin the revoked credential was logged for, whichever credential they hold now](passkey-evidence-model.md#rule-keylog-RevokeRemovesHolder) (design) | `logAllRevokeByJti` | §4.5 replay of `revocation`: remove the record of the `sub` whose credential had that `jti`. 2.0.0 removes only a record whose current `jti` matches, which a successor credential evades. | What a verifier derives from an accepted log is what the honest parties decided (`acceptedStateIsHonest`, [shortest run](#keylog-attacks-logAllRevokeByJti-acceptedStateIsHonest)) |
+| With: The current admins whose passkeys sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(A1, A2) instead of Set(A1) | `logAllTwoInsiders` |  | While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllTwoInsiders-unchangedQuorumKeepsLogHonest)) |
+| With: The recovery shareholders whose shares the operator holds: Set(R1, R2) instead of Set(R1) | `logAllTwoShares` |  | While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry (`unchangedQuorumKeepsLogHonest`, [shortest run](#keylog-attacks-logAllTwoShares-unchangedQuorumKeepsLogHonest)) |
+
+<details class="runs" markdown>
+<summary>The shortest runs of each control, box by box</summary>
+
+**`logAllNoWitness`**, without A witness cosigns every head of the key log, only as an extension of the head it cosigned before and at the time it is shown: `logAllNoWitness` is too large to draw (a search of 7 minutes already reached 914 boxes, against 173 in the whole chart of `logAll`), so it is recorded without a chart: its verdicts come from that record, in its [table](#logallnowitness) below, and no run of it is drawn.
+
+**`logAllNoAtCheck`**, without The approving passkey is active at the entry's `at`, not only at the credential's `iat`:
+
+<a id="keylog-attacks-logAllNoAtCheck-acceptedLogIsHonest"></a><a id="keylog-attacks-logAllNoAtCheck-operatorSeatsNoAdmin"></a><a id="keylog-attacks-logAllNoAtCheck-replacedPasskeyApprovesNothing"></a><a id="keylog-attacks-logAllNoAtCheck-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat ([`acceptedLogIsHonest`](passkey-evidence-model.md#property-acceptedLogIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36), [S57](passkey-evidence-model.md#s57).
+- Breaks: An accepted log holds no credential the operator made beyond an insider's own entries ([`operatorSeatsNoAdmin`](passkey-evidence-model.md#property-operatorSeatsNoAdmin)). Scenarios: [S15](passkey-evidence-model.md#s15).
+- Breaks: No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed ([`replacedPasskeyApprovesNothing`](passkey-evidence-model.md#property-replacedPasskeyApprovesNothing)). Scenarios: [S35](passkey-evidence-model.md#s35).
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `rotate` → box 16 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: replacedPasskeyApprovesNothing<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllNoAtCheck-acceptedStateIsHonest"></a>
+
+- Breaks: What a verifier derives from an accepted log is what the honest parties decided ([`acceptedStateIsHonest`](passkey-evidence-model.md#property-acceptedStateIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `quorumChange` → box 11 | `operatorLogsKeyChange` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedStateIsHonest |
+
+<a id="keylog-attacks-logAllNoAtCheck-operatorRemovesNoAdmin"></a>
+
+- Breaks: An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries ([`operatorRemovesNoAdmin`](passkey-evidence-model.md#property-operatorRemovesNoAdmin)). Scenarios: [S16](passkey-evidence-model.md#s16), [S34](passkey-evidence-model.md#s34), [S57](passkey-evidence-model.md#s57).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `rotate` → box 16 | `operatorLogsRemoval` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: replacedPasskeyApprovesNothing<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllNoAtCheck-operatorChangesNoThreshold"></a>
+
+- Breaks: An accepted log holds no change of m the operator made ([`operatorChangesNoThreshold`](passkey-evidence-model.md#property-operatorChangesNoThreshold)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `rotate` → box 16 | `operatorLogsThreshold` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees m = 1<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorChangesNoThreshold<br>BREAKS: replacedPasskeyApprovesNothing<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllNoAtCheck-recoverySharesBelowQuorumSeatNobody"></a>
+
+- Breaks: No entry the operator made is accepted through a recovery share ([`recoverySharesBelowQuorumSeatNobody`](passkey-evidence-model.md#property-recoverySharesBelowQuorumSeatNobody)). Scenarios: [S58](passkey-evidence-model.md#s58).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `tick` to time 2 → box 17 | `operatorLogsThreshold` → only this control | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees m = 1<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorChangesNoThreshold<br>BREAKS: unchangedQuorumKeepsLogHonest | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees X with X; m = 1<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorChangesNoThreshold<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: recoverySharesBelowQuorumSeatNobody<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllNoAtCheck-belowQuorumApprovesOnlyOwnChanges"></a>
+
+- Breaks: An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey ([`belowQuorumApprovesOnlyOwnChanges`](passkey-evidence-model.md#property-belowQuorumApprovesOnlyOwnChanges)). Scenarios: [S41](passkey-evidence-model.md#s41).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `removeOwnPasskey` → box 14 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: belowQuorumApprovesOnlyOwnChanges<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllNoAtCheck-removedAdminApprovesNothingNew"></a>
+
+- Breaks: No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed ([`removedAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedAdminApprovesNothingNew)). Scenarios: [S18](passkey-evidence-model.md#s18).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `removeOwnPasskey` → box 13 | `verify` → box 13 | `operatorLogsKeyChange` → only this control |
+| --- | --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | unchanged | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: removedAdminApprovesNothingNew |
+
+**`logAllUnsignedPkRev`**, without A `passkey_revoked` entry carries a passkey approval: nothing breaks.
+
+**`logAllBootstrapWhileEmpty`**, without Self-approval only in the first entry. Later, with no admin passkey active, only the recovery keys the first entry names seat an admin (WhileEmpty instead of Recovery):
+
+<a id="keylog-attacks-logAllBootstrapWhileEmpty-acceptedLogIsHonest"></a><a id="keylog-attacks-logAllBootstrapWhileEmpty-acceptedStateIsHonest"></a><a id="keylog-attacks-logAllBootstrapWhileEmpty-operatorSeatsNoAdmin"></a><a id="keylog-attacks-logAllBootstrapWhileEmpty-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat ([`acceptedLogIsHonest`](passkey-evidence-model.md#property-acceptedLogIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36), [S57](passkey-evidence-model.md#s57).
+- Breaks: What a verifier derives from an accepted log is what the honest parties decided ([`acceptedStateIsHonest`](passkey-evidence-model.md#property-acceptedStateIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+- Breaks: An accepted log holds no credential the operator made beyond an insider's own entries ([`operatorSeatsNoAdmin`](passkey-evidence-model.md#property-operatorSeatsNoAdmin)). Scenarios: [S15](passkey-evidence-model.md#s15).
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `tick` to time 2 → only this control | `operatorLogsKeyChange` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A2 with A2, X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllBootstrapWhileEmpty-operatorRemovesNoAdmin"></a>
+
+- Breaks: An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries ([`operatorRemovesNoAdmin`](passkey-evidence-model.md#property-operatorRemovesNoAdmin)). Scenarios: [S16](passkey-evidence-model.md#s16), [S34](passkey-evidence-model.md#s34), [S57](passkey-evidence-model.md#s57).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `tick` to time 2 → only this control | `operatorLogsKeyChange` → only this control | `operatorLogsRemoval` → only this control |
+| --- | --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A2 with A2, X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A2 with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllBootstrapWhileEmpty-removedAdminApprovesNothingNew"></a>
+
+- Breaks: No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed ([`removedAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedAdminApprovesNothingNew)). Scenarios: [S18](passkey-evidence-model.md#s18).
+
+| box 1 START | `genesis` → box 2 | `removeOwnPasskey` → box 13 | `tick` to time 1 → box 13 | `tick` to time 2 → only this control | `verify` → only this control | `operatorLogsKeyChange` → only this control |
+| --- | --- | --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: removedAdminApprovesNothingNew |
+
+**`logAllNoPinning`**, without A verifier accepts only a log that starts with the first entry it is configured with and extends the head it accepted before: nothing breaks.
+
+**`logAllQuorumByPasskey`**, without A quorum counts admins, each once, whatever the number of their passkeys:
+
+<a id="keylog-attacks-logAllQuorumByPasskey-acceptedLogIsHonest"></a><a id="keylog-attacks-logAllQuorumByPasskey-acceptedStateIsHonest"></a><a id="keylog-attacks-logAllQuorumByPasskey-operatorSeatsNoAdmin"></a><a id="keylog-attacks-logAllQuorumByPasskey-quorumCountsAdmins"></a><a id="keylog-attacks-logAllQuorumByPasskey-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat ([`acceptedLogIsHonest`](passkey-evidence-model.md#property-acceptedLogIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36), [S57](passkey-evidence-model.md#s57).
+- Breaks: What a verifier derives from an accepted log is what the honest parties decided ([`acceptedStateIsHonest`](passkey-evidence-model.md#property-acceptedStateIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+- Breaks: An accepted log holds no credential the operator made beyond an insider's own entries ([`operatorSeatsNoAdmin`](passkey-evidence-model.md#property-operatorSeatsNoAdmin)). Scenarios: [S15](passkey-evidence-model.md#s15).
+- Breaks: Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists ([`quorumCountsAdmins`](passkey-evidence-model.md#property-quorumCountsAdmins)). Scenarios: [S33](passkey-evidence-model.md#s33).
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `addPasskey` → box 3 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: quorumCountsAdmins<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorumByPasskey-operatorRemovesNoAdmin"></a>
+
+- Breaks: An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries ([`operatorRemovesNoAdmin`](passkey-evidence-model.md#property-operatorRemovesNoAdmin)). Scenarios: [S16](passkey-evidence-model.md#s16), [S34](passkey-evidence-model.md#s34), [S57](passkey-evidence-model.md#s57).
+
+| box 1 START | `genesis` → box 2 | `addPasskey` → box 3 | `operatorLogsRemoval` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: quorumCountsAdmins<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorumByPasskey-operatorChangesNoThreshold"></a>
+
+- Breaks: An accepted log holds no change of m the operator made ([`operatorChangesNoThreshold`](passkey-evidence-model.md#property-operatorChangesNoThreshold)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `addPasskey` → box 3 | `operatorLogsThreshold` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees m = 1<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorChangesNoThreshold<br>BREAKS: quorumCountsAdmins<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorumByPasskey-belowQuorumApprovesOnlyOwnChanges"></a>
+
+- Breaks: An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey ([`belowQuorumApprovesOnlyOwnChanges`](passkey-evidence-model.md#property-belowQuorumApprovesOnlyOwnChanges)). Scenarios: [S41](passkey-evidence-model.md#s41).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `addPasskey` → box 3 | `tick` to time 2 → only this control | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: belowQuorumApprovesOnlyOwnChanges<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: quorumCountsAdmins<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+**`logAllPkRevBySingle`**, without Removing another admin's passkey needs the approvals of a removal:
+
+<a id="keylog-attacks-logAllPkRevBySingle-acceptedLogIsHonest"></a><a id="keylog-attacks-logAllPkRevBySingle-acceptedStateIsHonest"></a><a id="keylog-attacks-logAllPkRevBySingle-operatorRemovesNoAdmin"></a><a id="keylog-attacks-logAllPkRevBySingle-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat ([`acceptedLogIsHonest`](passkey-evidence-model.md#property-acceptedLogIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36), [S57](passkey-evidence-model.md#s57).
+- Breaks: What a verifier derives from an accepted log is what the honest parties decided ([`acceptedStateIsHonest`](passkey-evidence-model.md#property-acceptedStateIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+- Breaks: An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries ([`operatorRemovesNoAdmin`](passkey-evidence-model.md#property-operatorRemovesNoAdmin)). Scenarios: [S16](passkey-evidence-model.md#s16), [S34](passkey-evidence-model.md#s34), [S57](passkey-evidence-model.md#s57).
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsRemoval` → only this control |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A2 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllPkRevBySingle-replacedPasskeyApprovesNothing"></a>
+
+- Breaks: No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed ([`replacedPasskeyApprovesNothing`](passkey-evidence-model.md#property-replacedPasskeyApprovesNothing)). Scenarios: [S35](passkey-evidence-model.md#s35).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsRemoval` → only this control | `rotate` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A2 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A2 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: replacedPasskeyApprovesNothing<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllPkRevBySingle-belowQuorumApprovesOnlyOwnChanges"></a>
+
+- Breaks: An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey ([`belowQuorumApprovesOnlyOwnChanges`](passkey-evidence-model.md#property-belowQuorumApprovesOnlyOwnChanges)). Scenarios: [S41](passkey-evidence-model.md#s41).
+
+| box 1 START | `genesis` → box 2 | `removeOwnPasskey` → box 14 | `operatorLogsRemoval` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedLogIsHonest<br>BREAKS: belowQuorumApprovesOnlyOwnChanges<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllPkRevBySingle-removedAdminApprovesNothingNew"></a>
+
+- Breaks: No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed ([`removedAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedAdminApprovesNothingNew)). Scenarios: [S18](passkey-evidence-model.md#s18).
+
+| box 1 START | `genesis` → box 2 | `removeOwnPasskey` → box 14 | `verify` → box 14 | `operatorLogsRemoval` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | unchanged | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedLogIsHonest<br>BREAKS: belowQuorumApprovesOnlyOwnChanges<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: removedAdminApprovesNothingNew<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+**`logAllQuorum1`**, without m = 2 admins approve an entry of the security layer (1 instead of 2):
+
+<a id="keylog-attacks-logAllQuorum1-removedAdminApprovesNothingNew"></a>
+
+- Breaks: No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed ([`removedAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedAdminApprovesNothingNew)). Scenarios: [S18](passkey-evidence-model.md#s18).
+
+| only this control | `genesis` → box 5 | `demote` → box 47 | `verify` → box 47 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 1<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts | A1: active with A1<br>A2: removed<br>m = 1<br>verifier: accepts | unchanged | A1: active with A1<br>A2: removed<br>m = 1<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: removedAdminApprovesNothingNew<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorum1-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| only this control | `genesis` → box 5 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 1<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+**`logAllQuorumSecurityLayerOnly`**, without Seating, demoting and revoking a trust anchor admin needs m approvals:
+
+<a id="keylog-attacks-logAllQuorumSecurityLayerOnly-acceptedLogIsHonest"></a><a id="keylog-attacks-logAllQuorumSecurityLayerOnly-acceptedStateIsHonest"></a><a id="keylog-attacks-logAllQuorumSecurityLayerOnly-operatorSeatsNoAdmin"></a><a id="keylog-attacks-logAllQuorumSecurityLayerOnly-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat ([`acceptedLogIsHonest`](passkey-evidence-model.md#property-acceptedLogIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36), [S57](passkey-evidence-model.md#s57).
+- Breaks: What a verifier derives from an accepted log is what the honest parties decided ([`acceptedStateIsHonest`](passkey-evidence-model.md#property-acceptedStateIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+- Breaks: An accepted log holds no credential the operator made beyond an insider's own entries ([`operatorSeatsNoAdmin`](passkey-evidence-model.md#property-operatorSeatsNoAdmin)). Scenarios: [S15](passkey-evidence-model.md#s15).
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorumSecurityLayerOnly-operatorRemovesNoAdmin"></a>
+
+- Breaks: An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries ([`operatorRemovesNoAdmin`](passkey-evidence-model.md#property-operatorRemovesNoAdmin)). Scenarios: [S16](passkey-evidence-model.md#s16), [S34](passkey-evidence-model.md#s34), [S57](passkey-evidence-model.md#s57).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsRemoval` → only this control |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorumSecurityLayerOnly-operatorChangesNoThreshold"></a>
+
+- Breaks: An accepted log holds no change of m the operator made ([`operatorChangesNoThreshold`](passkey-evidence-model.md#property-operatorChangesNoThreshold)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsOwnSeat` → only this control | `operatorLogsThreshold` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees X with X; m = 1<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorChangesNoThreshold<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorumSecurityLayerOnly-recoverySharesBelowQuorumSeatNobody"></a>
+
+- Breaks: No entry the operator made is accepted through a recovery share ([`recoverySharesBelowQuorumSeatNobody`](passkey-evidence-model.md#property-recoverySharesBelowQuorumSeatNobody)). Scenarios: [S58](passkey-evidence-model.md#s58).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `tick` to time 2 → box 17 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: recoverySharesBelowQuorumSeatNobody<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorumSecurityLayerOnly-replacedPasskeyApprovesNothing"></a>
+
+- Breaks: No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed ([`replacedPasskeyApprovesNothing`](passkey-evidence-model.md#property-replacedPasskeyApprovesNothing)). Scenarios: [S35](passkey-evidence-model.md#s35).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsOwnSeat` → only this control | `rotate` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: replacedPasskeyApprovesNothing<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllQuorumSecurityLayerOnly-belowQuorumApprovesOnlyOwnChanges"></a>
+
+- Breaks: An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey ([`belowQuorumApprovesOnlyOwnChanges`](passkey-evidence-model.md#property-belowQuorumApprovesOnlyOwnChanges)). Scenarios: [S41](passkey-evidence-model.md#s41).
+
+| box 1 START | `genesis` → box 2 | `demote` → only this control | `seat` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>BREAKS: belowQuorumApprovesOnlyOwnChanges |
+
+<a id="keylog-attacks-logAllQuorumSecurityLayerOnly-removedAdminApprovesNothingNew"></a>
+
+- Breaks: No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed ([`removedAdminApprovesNothingNew`](passkey-evidence-model.md#property-removedAdminApprovesNothingNew)). Scenarios: [S18](passkey-evidence-model.md#s18).
+
+| box 1 START | `genesis` → box 2 | `demote` → only this control | `verify` → only this control | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: accepts | unchanged | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: the operator renewed a seat<br>BREAKS: acceptedLogIsHonest<br>BREAKS: acceptedStateIsHonest<br>BREAKS: belowQuorumApprovesOnlyOwnChanges<br>BREAKS: operatorSeatsNoAdmin<br>BREAKS: removedAdminApprovesNothingNew<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+**`logAllRemovalByAnyKey`**, without A passkey that approves its own `passkey_revoked` entry must be listed and active, like any approver:
+
+<a id="keylog-attacks-logAllRemovalByAnyKey-acceptedLogIsHonest"></a><a id="keylog-attacks-logAllRemovalByAnyKey-operatorRemovesNoAdmin"></a><a id="keylog-attacks-logAllRemovalByAnyKey-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat ([`acceptedLogIsHonest`](passkey-evidence-model.md#property-acceptedLogIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36), [S57](passkey-evidence-model.md#s57).
+- Breaks: An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries ([`operatorRemovesNoAdmin`](passkey-evidence-model.md#property-operatorRemovesNoAdmin)). Scenarios: [S16](passkey-evidence-model.md#s16), [S34](passkey-evidence-model.md#s34), [S57](passkey-evidence-model.md#s57).
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `tick` to time 2 → box 17 | `operatorLogsRemoval` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: acceptedLogIsHonest<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+<a id="keylog-attacks-logAllRemovalByAnyKey-belowQuorumApprovesOnlyOwnChanges"></a>
+
+- Breaks: An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey ([`belowQuorumApprovesOnlyOwnChanges`](passkey-evidence-model.md#property-belowQuorumApprovesOnlyOwnChanges)). Scenarios: [S41](passkey-evidence-model.md#s41).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `seat` → box 2 | `tick` to time 2 → box 18 | `operatorLogsRemoval` → only this control |
+| --- | --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | unchanged | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedLogIsHonest<br>BREAKS: belowQuorumApprovesOnlyOwnChanges<br>BREAKS: operatorRemovesNoAdmin<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+**`logAllRelogInstructions`**, without Nothing signed is logged twice: a credential by its `jti`, an instruction by its `nonce` (Credentials instead of All):
+
+<a id="keylog-attacks-logAllRelogInstructions-nothingIsLoggedTwice"></a>
+
+- Breaks: No two entries of an accepted log carry the same signed content ([`nothingIsLoggedTwice`](passkey-evidence-model.md#property-nothingIsLoggedTwice)). Scenarios: [S40](passkey-evidence-model.md#s40).
+
+| box 1 START | `genesis` → box 2 | `changeThreshold` → box 5 | `operatorRelogs` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts<br>BREAKS: nothingIsLoggedTwice |
+
+**`logAllRevokeByJti`**, without A `revocation` entry removes the admin the revoked credential was logged for, whichever credential they hold now:
+
+<a id="keylog-attacks-logAllRevokeByJti-acceptedStateIsHonest"></a>
+
+- Breaks: What a verifier derives from an accepted log is what the honest parties decided ([`acceptedStateIsHonest`](passkey-evidence-model.md#property-acceptedStateIsHonest)). Scenarios: [S36](passkey-evidence-model.md#s36).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsKeyChange` → box 7 | `quorumChange` → only this control |
+| --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1, X | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone<br>BREAKS: acceptedStateIsHonest |
+
+**`logAllTwoInsiders`**, with The current admins whose passkeys sign what the operator shows them: misled by the approval screen or a batch, robbed, or disloyal: Set(A1, A2) instead of Set(A1):
+
+<a id="keylog-attacks-logAllTwoInsiders-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S37](passkey-evidence-model.md#s37), [S56](passkey-evidence-model.md#s56).
+
+| box 1 START | `genesis` → box 2 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+**`logAllTwoShares`**, with The recovery shareholders whose shares the operator holds: Set(R1, R2) instead of Set(R1):
+
+<a id="keylog-attacks-logAllTwoShares-unchangedQuorumKeepsLogHonest"></a>
+
+- Breaks: While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry ([`unchangedQuorumKeepsLogHonest`](passkey-evidence-model.md#property-unchangedQuorumKeepsLogHonest)). Scenarios: [S36](passkey-evidence-model.md#s36), [S38](passkey-evidence-model.md#s38).
+
+| box 1 START | `genesis` → box 2 | `tick` to time 1 → box 2 | `tick` to time 2 → box 17 | `operatorLogsOwnSeat` → only this control |
+| --- | --- | --- | --- | --- |
+| A1: none<br>A2: none<br>m = 2<br>verifier: nothing served | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts | unchanged | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with<br>BREAKS: unchangedQuorumKeepsLogHonest |
+
+</details>
+
+<details class="runs" markdown>
+<summary>What the design shows, and the shortest run to it</summary>
+
+| What is reached | Observation | Shortest run | Ends in box |
+| --- | --- | --- | --- |
+| Two trust anchor admins are seated in an accepted log | `aSecondAdminIsSeated` | `genesis` ([shortest run](#keylog-attacks-logAll-aSecondAdminIsSeated)) | 2 |
+| An admin's rotated passkey is active in an accepted log | `aPasskeyIsRotated` | `genesis`, `rotate` ([shortest run](#keylog-attacks-logAll-aPasskeyIsRotated)) | 15 |
+| An accepted log demotes or revokes an admin while another stays seated | `anAdminIsRemoved` | `genesis`, `quorumChange` ([shortest run](#keylog-attacks-logAll-anAdminIsRemoved)) | 11 |
+| The verifier accepted a log of three entries or more | `theVerifierFollowsTheLog` | `genesis`, `seat`, `seat`, `verify` ([shortest run](#keylog-attacks-logAll-theVerifierFollowsTheLog)) | 2 |
+| A verifier accepts a log of more entries than the genesis while every m the admins chose exceeds the insiders and the recovery shares the operator holds: the premise of the guarantees stated under `quorumExceedsCompromise` | `aLogIsAcceptedAboveTheCompromise` | `genesis`, `seat` ([shortest run](#keylog-attacks-logAll-aLogIsAcceptedAboveTheCompromise)) | 2 |
+| After every admin key is gone, `Quorum` recovery shareholders seat a new admin | `recoveryByShareholders` | `genesis`, `tick`, `tick`, `recover` ([shortest run](#keylog-attacks-logAll-recoveryByShareholders)) | 18 |
+| M-of-n admins change m | `aThresholdIsChanged` | `genesis`, `changeThreshold` ([shortest run](#keylog-attacks-logAll-aThresholdIsChanged)) | 5 |
+| An entry after a change of m is checked against the new m | `aChangedThresholdApplies` | `genesis`, `changeThreshold`, `seat` ([shortest run](#keylog-attacks-logAll-aChangedThresholdApplies)) | 5 |
+| M-of-n admins seat an admin | `aSeatIsApprovedByQuorum` | `genesis`, `quorumChange` ([shortest run](#keylog-attacks-logAll-aSeatIsApprovedByQuorum)) | 2 |
+| An admin adds a second passkey | `aSecondPasskeyIsAdded` | `genesis`, `addPasskey` ([shortest run](#keylog-attacks-logAll-aSecondPasskeyIsAdded)) | 3 |
+| An admin replaces a lost first passkey through their second | `aLostPasskeyIsReplacedBySecond` | `genesis`, `addPasskey`, `rotateBySecond` ([shortest run](#keylog-attacks-logAll-aLostPasskeyIsReplacedBySecond)) | 31 |
+| An admin removes a passkey of their own | `anAdminRemovesTheirOwnPasskey` | `genesis`, `removeOwnPasskey` ([shortest run](#keylog-attacks-logAll-anAdminRemovesTheirOwnPasskey)) | 13 |
+| An admin's credential is renewed | `anAdminCredentialIsRenewed` | `genesis`, `tick`, `seat` ([shortest run](#keylog-attacks-logAll-anAdminCredentialIsRenewed)) | 2 |
+| The operator changes the passkeys of an insider, the one thing an insider's passkey lets it do besides renewing the insider's seat | `theOperatorChangesAnInsidersPasskeys` | `genesis`, `operatorLogsKeyChange` ([shortest run](#keylog-attacks-logAll-theOperatorChangesAnInsidersPasskeys)) | 6 |
+| The operator ends up with the only passkey of an insider's seat | `anInsiderIsLockedOut` | `genesis`, `operatorLogsKeyChange` ([shortest run](#keylog-attacks-logAll-anInsiderIsLockedOut)) | 6 |
+| The honest admins remove an insider whose passkeys the operator changed | `anInsiderIsRemovedByTheQuorum` | `genesis`, `operatorLogsKeyChange`, `quorumChange` ([shortest run](#keylog-attacks-logAll-anInsiderIsRemovedByTheQuorum)) | 11 |
+| Fewer admins than m remain | `fewerAdminsThanTheQuorumRemain` | `genesis`, `removeOwnPasskey` ([shortest run](#keylog-attacks-logAll-fewerAdminsThanTheQuorumRemain)) | 13 |
+| An entry is logged while fewer admins than m remain | `anEntryIsLoggedBelowQuorum` | `genesis`, `removeOwnPasskey`, `rotate` ([shortest run](#keylog-attacks-logAll-anEntryIsLoggedBelowQuorum)) | 110 |
+| The operator renews a locked-out insider's seat with its own passkey alone | `theOperatorRenewsALockedOutSeat` | `genesis`, `tick`, `operatorLogsKeyChange`, `operatorLogsKeyChange` ([shortest run](#keylog-attacks-logAll-theOperatorRenewsALockedOutSeat)) | 8 |
+| The locked-out seat lapses and the recovery shareholders seat an admin | `recoveryFollowsALockout` | `genesis`, `tick`, `operatorLogsKeyChange`, `tick`, `recover` ([shortest run](#keylog-attacks-logAll-recoveryFollowsALockout)) | 18 |
+| A recovery leaves fewer admins than m | `aRecoveryLeavesTheLogBelowQuorum` | `genesis`, `tick`, `tick`, `recover` ([shortest run](#keylog-attacks-logAll-aRecoveryLeavesTheLogBelowQuorum)) | 18 |
+| The premise of `quorumCanBeRestored` | `theHonestLogFallsBelowTheQuorum` | `genesis`, `removeOwnPasskey` ([shortest run](#keylog-attacks-logAll-theHonestLogFallsBelowTheQuorum)) | 13 |
+| The premise of `operatorRenewsNoSeat` | `anOperatorCredentialIsAcceptedAboveTheCompromise` | `genesis`, `operatorLogsKeyChange` ([shortest run](#keylog-attacks-logAll-anOperatorCredentialIsAcceptedAboveTheCompromise)) | 6 |
+
+Several runs end in the same box: a box hides the clock and the length of the log.
+
+</details>
+
+<details class="runs" markdown>
+<summary>The 173 boxes as text</summary>
+
+| Box | What it shows | Operator moves that change nothing here |
+| --- | --- | --- |
+| 1 | A1: none<br>A2: none<br>m = 2<br>verifier: nothing served |  |
+| 2 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts |  |
+| 3 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts |  |
+| 4 | A1: active with A1<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts |  |
+| 5 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts |  |
+| 6 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X | `operatorLogsKeyChange` |
+| 7 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1, X | `operatorLogsKeyChange` |
+| 8 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat | `operatorLogsKeyChange` |
+| 9 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat | `operatorLogsKeyChange` |
+| 10 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with none |  |
+| 11 | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 12 | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 13 | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 14 | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 15 | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts |  |
+| 16 | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts |  |
+| 17 | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts |  |
+| 18 | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 19 | A1: lapsed<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 20 | A1: active with A1, A1+<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts |  |
+| 21 | A1: active with A1, A1+<br>A2: active with A2<br>m = 1<br>verifier: accepts |  |
+| 22 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X |  |
+| 23 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1, X |  |
+| 24 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 25 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 26 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1+ |  |
+| 27 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1 |  |
+| 28 | A1: active with A1, A1+<br>A2: removed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 29 | A1: active with A1, A1+<br>A2: no passkey<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 30 | A1: active with A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts |  |
+| 31 | A1: active with A1', A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts |  |
+| 32 | A1: active with A1, A1+<br>A2: active with A2'<br>m = 2<br>verifier: accepts |  |
+| 33 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 34 | A1: active with A1<br>A2: active with A2, A2+<br>m = 1<br>verifier: accepts |  |
+| 35 | A1: active with A1<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts and sees A1 with X |  |
+| 36 | A1: active with A1<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts and sees A1 with A1, X |  |
+| 37 | A1: active with A1<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 38 | A1: active with A1<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 39 | A1: active with A1<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts and sees A1 with none |  |
+| 40 | A1: removed<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 41 | A1: no passkey<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 42 | A1: active with A1<br>A2: active with A2+<br>m = 2<br>verifier: accepts |  |
+| 43 | A1: active with A1'<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts |  |
+| 44 | A1: active with A1<br>A2: active with A2', A2+<br>m = 2<br>verifier: accepts |  |
+| 45 | A1: lapsed<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 46 | A1: removed<br>A2: active with A2<br>m = 1<br>verifier: accepts |  |
+| 47 | A1: active with A1<br>A2: removed<br>m = 1<br>verifier: accepts |  |
+| 48 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 49 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 50 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A2 with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 51 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A2 with A2, X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 52 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A1 with X |  |
+| 53 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A1 with A1, X |  |
+| 54 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 55 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 56 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A2 with none<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 57 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts and sees A1 with none |  |
+| 58 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: accepts<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 59 | A1: no passkey<br>A2: active with A2<br>m = 1<br>verifier: accepts |  |
+| 60 | A1: active with A1<br>A2: no passkey<br>m = 1<br>verifier: accepts |  |
+| 61 | A1: active with A1'<br>A2: active with A2<br>m = 1<br>verifier: accepts |  |
+| 62 | A1: active with A1<br>A2: active with A2'<br>m = 1<br>verifier: accepts |  |
+| 63 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts |  |
+| 64 | A1: active with A1<br>A2: lapsed<br>m = 1<br>verifier: accepts |  |
+| 65 | A1: lapsed<br>A2: active with A2<br>m = 1<br>verifier: accepts |  |
+| 66 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: rejects |  |
+| 67 | A1: active with A1<br>A2: active with A2<br>m = 1<br>verifier: rejects |  |
+| 68 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: rejects |  |
+| 69 | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: rejects<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 70 | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: rejects<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 71 | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 72 | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: rejects<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 73 | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees A1 with X |  |
+| 74 | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: rejects |  |
+| 75 | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 76 | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 77 | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 78 | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 79 | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 80 | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees A1 with A1, X |  |
+| 81 | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 82 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 83 | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 84 | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 85 | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat | `operatorLogsKeyChange` |
+| 86 | A1: lapsed<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 87 | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 88 | A1: active with A1, A1+<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 89 | A1: active with A1<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 90 | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 91 | A1: removed<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 92 | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 93 | A1: no passkey<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 94 | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 95 | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 96 | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat | `operatorLogsKeyChange` |
+| 97 | A1: lapsed<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 98 | A1: active with A1<br>A2: no passkey<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 99 | A1: active with A1<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees A1 with none |  |
+| 100 | A1: removed<br>A2: no passkey<br>m = 2<br>verifier: accepts |  |
+| 101 | A1: removed<br>A2: active with A2'<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 102 | A1: removed<br>A2: lapsed<br>m = 2<br>verifier: accepts |  |
+| 103 | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 104 | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 105 | A1: active with A1<br>A2: removed<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 106 | A1: no passkey<br>A2: removed<br>m = 2<br>verifier: accepts |  |
+| 107 | A1: active with A1'<br>A2: removed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 108 | A1: lapsed<br>A2: removed<br>m = 2<br>verifier: accepts |  |
+| 109 | A1: no passkey<br>A2: no passkey<br>m = 2<br>verifier: accepts |  |
+| 110 | A1: no passkey<br>A2: active with A2'<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 111 | A1: no passkey<br>A2: lapsed<br>m = 2<br>verifier: accepts |  |
+| 112 | A1: active with A1'<br>A2: no passkey<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 113 | A1: lapsed<br>A2: no passkey<br>m = 2<br>verifier: accepts |  |
+| 114 | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X |  |
+| 115 | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1', X |  |
+| 116 | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 117 | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with A1', X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 118 | A1: active with A1'<br>A2: active with A2<br>m = 2<br>verifier: accepts and sees A1 with none |  |
+| 119 | A1: active with A1'<br>A2: active with A2'<br>m = 2<br>verifier: accepts |  |
+| 120 | A1: active with A1'<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 121 | A1: lapsed<br>A2: active with A2'<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 122 | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 123 | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 124 | A1: active with A1, A1+<br>A2: lapsed<br>m = 1<br>verifier: accepts |  |
+| 125 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 126 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 127 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 128 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1+<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 129 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 130 | A1: active with A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 131 | A1: active with A1', A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 132 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 133 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 134 | A1: lapsed<br>A2: active with A2, A2+<br>m = 1<br>verifier: accepts |  |
+| 135 | A1: lapsed<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 136 | A1: lapsed<br>A2: active with A2, A2+<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 137 | A1: lapsed<br>A2: active with A2+<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 138 | A1: lapsed<br>A2: active with A2', A2+<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 139 | A1: removed<br>A2: lapsed<br>m = 1<br>verifier: accepts |  |
+| 140 | A1: lapsed<br>A2: removed<br>m = 1<br>verifier: accepts |  |
+| 141 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 142 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 143 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 144 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts and sees A2 with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 145 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts and sees A2 with A2, X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 146 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts and sees A1 with X |  |
+| 147 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts and sees A1 with A1, X |  |
+| 148 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: accepts and sees X with X<br>KNOWN LIMIT: the admins lowered m to what the operator can sign with |  |
+| 149 | A1: active with A1'<br>A2: lapsed<br>m = 1<br>verifier: accepts |  |
+| 150 | A1: lapsed<br>A2: active with A2'<br>m = 1<br>verifier: accepts |  |
+| 151 | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: rejects |  |
+| 152 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: rejects<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 153 | A1: lapsed<br>A2: lapsed<br>m = 1<br>verifier: rejects |  |
+| 154 | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: rejects<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 155 | A1: lapsed<br>A2: active with A2<br>m = 2<br>verifier: rejects<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 156 | A1: removed<br>A2: lapsed<br>m = 2<br>verifier: rejects |  |
+| 157 | A1: lapsed<br>A2: removed<br>m = 2<br>verifier: rejects |  |
+| 158 | A1: active with A1'<br>A2: lapsed<br>m = 2<br>verifier: rejects<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 159 | A1: lapsed<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 160 | A1: active with A1, A1+<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 161 | A1: active with A1<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 162 | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 163 | A1: lapsed<br>A2: removed<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 164 | A1: removed<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 165 | A1: lapsed<br>A2: active with A2'<br>m = 2<br>verifier: accepts and sees A1 with A1, X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 166 | A1: active with A1'<br>A2: lapsed<br>m = 2<br>verifier: accepts<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 167 | A1: lapsed<br>A2: removed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 168 | A1: active with A1'<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 169 | A1: active with A1'<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1', X<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 170 | A1: lapsed<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1', X<br>KNOWN LIMIT: the operator renewed a seat |  |
+| 171 | A1: active with A1'<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with none<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 172 | A1: active with A1'<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+| 173 | A1: active with A1'<br>A2: lapsed<br>m = 2<br>verifier: accepts and sees A1 with A1', X<br>KNOWN LIMIT: the operator renewed a seat<br>KNOWN LIMIT: fewer admins than m cannot seat anyone |  |
+
+</details>
 <!-- mves:end chart-keylog-attacks -->
 
 ## An insider's seat, with m approvals needed for every renewal
@@ -3331,7 +4097,33 @@ Module `logAll`: 14013 reachable states and 22344 transitions. Every property is
 ### `logAllNoWitness`
 
 <!-- mves:begin logAllNoWitness -->
-Module `logAllNoWitness`: not run yet, no record of the current model text. It differs from its design `logAll` in this: `Witness` is false instead of true.
+Module `logAllNoWitness`: 648253 reachable states and 1436375 transitions. Every property is checked in every one of these states. It is recorded without a state chart, because the chart would be too large to follow: a search of 7 minutes already reached 914 boxes, against 173 in the whole chart of `logAll`.
+
+| What it says | Property | Kind | Result |
+| --- | --- | --- | --- |
+| Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat. Whatever former passkeys and recovery shares below the quorum the operator can use, it seats no admin, removes none, changes no m and logs nothing twice. | `acceptedLogIsHonest` | guarantee | breaks |
+| The honest entries of a log a verifier accepts are the first entries of the honest log, in its order. The operator drops none from the middle, reorders none and repeats none. | `acceptedLogDropsNothing` | guarantee | breaks |
+| A log a verifier accepts holds every entry an honest party appended. Without a witness the operator can withhold the last ones. | `acceptedLogIsComplete` | guarantee | breaks |
+| What a verifier derives from an accepted log is what the honest parties decided. Every admin who is not an insider has the passkeys the honest log gives them, the operator has none, m is the m of the honest log, and an insider the honest parties removed is removed. | `acceptedStateIsHonest` | guarantee | breaks |
+| An accepted log holds no credential the operator made beyond an insider's own entries. | `operatorSeatsNoAdmin` | guarantee | breaks |
+| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | `operatorRemovesNoAdmin` | guarantee | breaks |
+| An accepted log holds no change of m the operator made. | `operatorChangesNoThreshold` | guarantee | breaks |
+| No entry the operator made is accepted through a recovery share. | `recoverySharesBelowQuorumSeatNobody` | guarantee | breaks |
+| No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed. | `replacedPasskeyApprovesNothing` | guarantee | breaks |
+| Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists. | `quorumCountsAdmins` | guarantee | no evidence: `aThresholdIsChanged` not in this record |
+| An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey. An own entry is for an admin whose own passkey is active, so it seats nobody new, and below m the number of admins never grows back to m. Seating, removing and changing m wait for recovery, which opens only once every seat has lapsed and seats one admin (`quorumCanBeRestored`). An own entry renews, so the remaining admins keep their seats for as long as they renew them, and an insider's seat for as long as the operator renews it (`operatorRenewsNoSeat`). With `RecoveryBelowQuorum` a recovery below m breaks it, by that rule. | `belowQuorumApprovesOnlyOwnChanges` | guarantee | no evidence: `anEntryIsLoggedBelowQuorum` not in this record |
+| No two entries of an accepted log carry the same signed content. | `nothingIsLoggedTwice` | guarantee | holds |
+| A verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. | `pinnedVerifierRejectsFork` | guarantee | holds |
+| No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). | `removedAdminApprovesNothingNew` | guarantee | holds |
+| While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry. It assumes nothing about the number of insiders and of recovery shares the operator holds, so it breaks once that number reaches m. | `unchangedQuorumKeepsLogHonest` | guarantee | breaks |
+| Every entry of an accepted log is honest whatever the admins did to m. Breaks once the admins lower m to the number of insiders or of recovery shares the operator holds: the operator then has a quorum of its own. | `loweredQuorumKeepsLogHonest` | limit | breaks |
+| No seat of an accepted log that ends later than its holder's seat before it was made by the operator. An insider's own entry renews as well as changing passkeys, and it needs only the insider's approval. So the operator renews the insider's seat with the insider's passkey and, once the insider's record lists the operator's passkey, with that passkey alone, for as long as it likes, and the seat never lapses. Breaks in the design; with `RenewalNeedsQuorum` a renewal needs m approvals. A seat for someone who holds none counts as ending later too (`extendsSeat`), so any new seat the operator gets accepted breaks it as well. Where `operatorSeatsNoAdmin` holds, every seat the operator made is an insider's own entry, and only the renewals are left. | `operatorRenewsNoSeat` | limit | breaks |
+| While fewer admins than m have an active passkey in the honest log, the honest parties together can get a seat accepted for someone who has none. In the design a recovery share passes only while no admin passkey is active, and below m nothing but an admin's own entry passes (`belowQuorumApprovesOnlyOwnChanges`), so it breaks as soon as one admin but fewer than m remain, after a recovery too. With `RecoveryBelowQuorum` it holds by that rule. It checks the chain check of the one entry, not the length of the log. | `quorumCanBeRestored` | limit | breaks |
+| Two trust anchor admins are seated in an accepted log. | `aSecondAdminIsSeated` | observation | reached |
+| An admin's rotated passkey is active in an accepted log. | `aPasskeyIsRotated` | observation | reached |
+| An accepted log demotes or revokes an admin while another stays seated. | `anAdminIsRemoved` | observation | reached |
+| The verifier accepted a log of three entries or more. | `theVerifierFollowsTheLog` | observation | reached |
+| A verifier accepts a log of more entries than the genesis while every m the admins chose exceeds the insiders and the recovery shares the operator holds: the premise of the guarantees stated under `quorumExceedsCompromise`. A module that never reaches it is no evidence for them. | `aLogIsAcceptedAboveTheCompromise` | observation | reached |
 <!-- mves:end logAllNoWitness -->
 
 ### `logAllNoAtCheck`
@@ -4017,7 +4809,33 @@ Module `logReplayRemovalJtiOnly`: 236939 reachable states and 407271 transitions
 ### `logReplayRemovalByJti`
 
 <!-- mves:begin logReplayRemovalByJti -->
-Module `logReplayRemovalByJti`: not run yet, no record of the current model text.
+Module `logReplayRemovalByJti`: 236939 reachable states and 407271 transitions. Every property is checked in every one of these states.
+
+| What it says | Property | Kind | Result |
+| --- | --- | --- | --- |
+| Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat. Whatever former passkeys and recovery shares below the quorum the operator can use, it seats no admin, removes none, changes no m and logs nothing twice. | `acceptedLogIsHonest` | guarantee | breaks |
+| The honest entries of a log a verifier accepts are the first entries of the honest log, in its order. The operator drops none from the middle, reorders none and repeats none. | `acceptedLogDropsNothing` | guarantee | breaks |
+| A log a verifier accepts holds every entry an honest party appended. Without a witness the operator can withhold the last ones. | `acceptedLogIsComplete` | guarantee | breaks |
+| What a verifier derives from an accepted log is what the honest parties decided. Every admin who is not an insider has the passkeys the honest log gives them, the operator has none, m is the m of the honest log, and an insider the honest parties removed is removed. | `acceptedStateIsHonest` | guarantee | breaks |
+| An accepted log holds no credential the operator made beyond an insider's own entries. | `operatorSeatsNoAdmin` | guarantee | holds |
+| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | `operatorRemovesNoAdmin` | guarantee | breaks |
+| An accepted log holds no change of m the operator made. | `operatorChangesNoThreshold` | guarantee | holds |
+| No entry the operator made is accepted through a recovery share. | `recoverySharesBelowQuorumSeatNobody` | guarantee | holds |
+| No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed. | `replacedPasskeyApprovesNothing` | guarantee | holds |
+| Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists. | `quorumCountsAdmins` | guarantee | no evidence: `aThresholdIsChanged` not in this record |
+| An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey. An own entry is for an admin whose own passkey is active, so it seats nobody new, and below m the number of admins never grows back to m. Seating, removing and changing m wait for recovery, which opens only once every seat has lapsed and seats one admin (`quorumCanBeRestored`). An own entry renews, so the remaining admins keep their seats for as long as they renew them, and an insider's seat for as long as the operator renews it (`operatorRenewsNoSeat`). With `RecoveryBelowQuorum` a recovery below m breaks it, by that rule. | `belowQuorumApprovesOnlyOwnChanges` | guarantee | no evidence: `anEntryIsLoggedBelowQuorum` not in this record |
+| No two entries of an accepted log carry the same signed content. | `nothingIsLoggedTwice` | guarantee | breaks |
+| A verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. | `pinnedVerifierRejectsFork` | guarantee | holds |
+| No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. A removal the verifier has not yet seen is not covered: the operator can withhold it (see `removalNotYetSeenIsWithheld`). | `removedAdminApprovesNothingNew` | guarantee | breaks |
+| While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry. It assumes nothing about the number of insiders and of recovery shares the operator holds, so it breaks once that number reaches m. | `unchangedQuorumKeepsLogHonest` | guarantee | breaks |
+| Every entry of an accepted log is honest whatever the admins did to m. Breaks once the admins lower m to the number of insiders or of recovery shares the operator holds: the operator then has a quorum of its own. | `loweredQuorumKeepsLogHonest` | limit | breaks |
+| No seat of an accepted log that ends later than its holder's seat before it was made by the operator. An insider's own entry renews as well as changing passkeys, and it needs only the insider's approval. So the operator renews the insider's seat with the insider's passkey and, once the insider's record lists the operator's passkey, with that passkey alone, for as long as it likes, and the seat never lapses. Breaks in the design; with `RenewalNeedsQuorum` a renewal needs m approvals. A seat for someone who holds none counts as ending later too (`extendsSeat`), so any new seat the operator gets accepted breaks it as well. Where `operatorSeatsNoAdmin` holds, every seat the operator made is an insider's own entry, and only the renewals are left. | `operatorRenewsNoSeat` | limit | no evidence: `anOperatorCredentialIsAcceptedAboveTheCompromise` not in this record |
+| While fewer admins than m have an active passkey in the honest log, the honest parties together can get a seat accepted for someone who has none. In the design a recovery share passes only while no admin passkey is active, and below m nothing but an admin's own entry passes (`belowQuorumApprovesOnlyOwnChanges`), so it breaks as soon as one admin but fewer than m remain, after a recovery too. With `RecoveryBelowQuorum` it holds by that rule. It checks the chain check of the one entry, not the length of the log. | `quorumCanBeRestored` | limit | no evidence: `theHonestLogFallsBelowTheQuorum` not in this record |
+| Two trust anchor admins are seated in an accepted log. | `aSecondAdminIsSeated` | observation | reached |
+| An admin's rotated passkey is active in an accepted log. | `aPasskeyIsRotated` | observation | reached |
+| An accepted log demotes or revokes an admin while another stays seated. | `anAdminIsRemoved` | observation | reached |
+| The verifier accepted a log of three entries or more. | `theVerifierFollowsTheLog` | observation | reached |
+| A verifier accepts a log of more entries than the genesis while every m the admins chose exceeds the insiders and the recovery shares the operator holds: the premise of the guarantees stated under `quorumExceedsCompromise`. A module that never reaches it is no evidence for them. | `aLogIsAcceptedAboveTheCompromise` | observation | reached |
 <!-- mves:end logReplayRemovalByJti -->
 
 ### `logReplayPasskey`

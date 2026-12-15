@@ -193,6 +193,12 @@ const CLAIMED = [
   "replacedPasskeyApprovesNothing", "operatorRenewsNoSeat",
 ];
 
+/** What breaks when only a credential's `jti` is logged once and the operator logs a revocation again. */
+const REMOVAL_LOGGED_AGAIN = [
+  "acceptedLogIsHonest", "acceptedLogDropsNothing", "acceptedLogIsComplete", "acceptedStateIsHonest", "operatorRemovesNoAdmin",
+  "nothingIsLoggedTwice", "removedAdminApprovesNothingNew", "unchangedQuorumKeepsLogHonest", "loweredQuorumKeepsLogHonest",
+];
+
 /**
  * For a guarantee of the form "A implies B" whose premise A no other planned verdict shows: the observation that
  * shows A reached. A module where that observation is not recorded as reached is no evidence for the guarantee:
@@ -326,6 +332,13 @@ const insiderGrowth = (main: string) => {
 /** Out of reach without member rotation and without an instruction D0 signs, as in the combined modules. */
 const NO_ROTATION_NO_D0 = ["aPasskeyIsRotated", "anotherOrganisationIsRefused"];
 
+/** The verdicts of `chainInsiderMemberJunkCounted`, which its one-tick stand-in shows too: broken, then unreached. */
+const JUNK_COUNTED: [string[], string[]] = [
+  ["retiredPasskeyEndorsesNothing", "approvalsSignedWhileActive", "issuerSignedCredentialsVerify",
+    "everyIssuerCheckedCredentialVerifies", "removalsCountExactlyWhenAuthorised"],
+  [...NO_ROTATION_NO_D0, "removingAForgedCopyRetiresNobody"],
+];
+
 /**
  * The stand-ins of the second-admin and insider modules, with the clock cut to one tick: the original, and the
  * verdicts each record shows (`undefined` until it is run). With one tick `chainInsiderTrustAnchorQuorum` still has 636,927 states without
@@ -376,9 +389,12 @@ const SECOND: Plan[] = [
     // A recovery seats one admin and below m only an own entry passes, so m admins never return (S55).
     "theQuorumIsRestoredAfterARecovery",
   ]),
-  // Its chart would not be read: 914 boxes after seven minutes against 173 for logAll's whole chart (handover 8.29).
+  // Without the witness the operator serves a fork of its own, so every property stated under `claimed` breaks, and
+  // so do the honest-quorum properties and the limits (S35). Its chart would not be read: 914 boxes after seven
+  // minutes against 173 for logAll's whole chart (handover 8.29).
   {
-    ...logAll("logAllNoWitness"), chart: false,
+    ...logAll("logAllNoWitness", [...CLAIMED, "unchangedQuorumKeepsLogHonest", "loweredQuorumKeepsLogHonest", "quorumCanBeRestored"]),
+    chart: false,
     tooLarge: "a search of 7 minutes already reached 914 boxes, against 173 in the whole chart of `logAll`",
   },
   // Without the check at log time the verifier asks whether an approval was valid at `iat`: the operator dates a
@@ -478,11 +494,10 @@ const SECOND: Plan[] = [
   logAll("logReplayRemoval", []),
   // Only a credential's `jti` is logged once. The revocation logged again after A1 is seated again removes A1, and
   // the operator re-logs entries at will.
-  logAll("logReplayRemovalJtiOnly", [
-    "acceptedLogIsHonest", "acceptedLogDropsNothing", "acceptedLogIsComplete", "acceptedStateIsHonest", "operatorRemovesNoAdmin",
-    "nothingIsLoggedTwice", "removedAdminApprovesNothingNew", "unchangedQuorumKeepsLogHonest", "loweredQuorumKeepsLogHonest",
-  ]),
-  logAll("logReplayRemovalByJti"),
+  logAll("logReplayRemovalJtiOnly", REMOVAL_LOGGED_AGAIN),
+  // A revocation that removes only the record still holding the revoked `jti` does not close the replay: the record
+  // matches `logReplayRemovalJtiOnly` in every verdict and in its state and transition counts.
+  logAll("logReplayRemovalByJti", REMOVAL_LOGGED_AGAIN),
   // One admin, A1, with a second passkey: nobody else is ever seated.
   logAll("logReplayPasskey", [], ["aSecondAdminIsSeated"]),
   // Only a credential's `jti` is logged once. The shortest break: A1 is revoked, a recovery seats A1 again, and the
@@ -580,16 +595,23 @@ const SECOND: Plan[] = [
     ({ ...chainAll(main, violated, unreached), smallerThan: original })),
   // The pair for S50 through RemovalMustVerify (review 3); no chart. It finishes on the probe engine at its bounds,
   // and with one tick it pairs with the stand-in `chainInsiderMemberOneTick`.
-  { ...chainAll("chainInsiderMemberJunkCounted"), chart: false },
+  { ...chainAll("chainInsiderMemberJunkCounted", ...JUNK_COUNTED), chart: false },
   // A removal the verifier counts though it shows no credential that verifies retires a real credential: what the
   // issuer signs through it then does not verify, and the removal of a forged copy always retires the real one.
-  { ...chainAll("chainInsiderMemberJunkCountedOneTick", ["retiredPasskeyEndorsesNothing", "approvalsSignedWhileActive",
-    "issuerSignedCredentialsVerify", "everyIssuerCheckedCredentialVerifies", "removalsCountExactlyWhenAuthorised"],
-    [...NO_ROTATION_NO_D0, "removingAForgedCopyRetiresNobody"]), chart: false },
+  { ...chainAll("chainInsiderMemberJunkCountedOneTick", ...JUNK_COUNTED), chart: false },
   { ...chainAll("chainAll"), unfinished: CHAIN_ALL_GROWTH },
   // Its chart is drawn in no family, so the stand-in is recorded on the probe engine, with several TLC workers: with the
   // clock cut to one tick it still has more than a million states, too many for the one worker of the explore engine.
-  { ...chainAll("chainAllOneTick"), chart: false, smallerThan: "chainAll" },
+  // No world module above combines offboarding with member rotation or a holder's own revocation, and this one breaks
+  // there (Q25): after A0 offboards O1, the honest issuer still endorses member C's new passkey and treats C's
+  // revocation of their own credential as authorised, and the verifier refuses both by rule (c). `speaks` checks a
+  // member passkey's seat and credential, not the organisation credential, and rule (c) retires only O1's admins.
+  // With one tick no admin credential lapses (it lapses at time 2), and D0 signs nothing, as in `chainRotation`.
+  {
+    ...chainAll("chainAllOneTick", ["issuerSignedCredentialsVerify", "everyIssuerCheckedCredentialVerifies",
+      "removalsCountExactlyWhenAuthorised"], ["anotherOrganisationIsRefused", "anAdminCredentialLapses"]),
+    chart: false, smallerThan: "chainAll",
+  },
 ];
 
 export const PLANS: Plan[] = [...FIRST.map(first), ...SECOND];
