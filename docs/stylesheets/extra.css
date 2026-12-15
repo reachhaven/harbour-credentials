@@ -1,0 +1,10 @@
+/* Model and property names are long camelCase words. Keep them whole in tables (the column widens instead), and
+   let them wrap in the table of contents instead of ending in an ellipsis that hides which module it is. */
+.md-typeset table:not([class]) code { word-break: normal; }
+.md-nav__link .md-ellipsis code { overflow-wrap: anywhere; }
+/* A strip of a shortest run on the state chart page is a one-row table of boxes: keep each line of a box on one line
+   and the boxes top-aligned, so the strip reads from left to right and scrolls sideways. */
+.md-typeset details.runs td, .md-typeset details.runs th { white-space: nowrap; vertical-align: top; }
+/* In a wide table the first column is mostly prose (what a property says, a rule), and long names in the other
+   columns squeeze it to a word per line: give it room. A scenario ID alone, a link, needs none. */
+.md-typeset table:not([class]):has(th:nth-child(4)) td:first-child:not(:has(> a:only-child)) { min-width: 18em; }

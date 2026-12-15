@@ -14,7 +14,7 @@ import {
   foldPath,
   hashNode,
   inclusionPath,
-  MAX_PATH_LENGTH,
+  DEFAULT_MAX_PATH_LENGTH,
   MerklePathError,
   merkleRoot,
   payloadDigestBytes,
@@ -90,7 +90,7 @@ describe("fold", () => {
     ["31 bytes", [{ hash: b64urlEncode(new Uint8Array(31)), position: "left" }]],
     ["bad position", [{ hash: sibling, position: "up" }]],
     ["padding", [{ hash: `${sibling}=`, position: "left" }]],
-    ["too long", Array(MAX_PATH_LENGTH + 1).fill({ hash: sibling, position: "left" })],
+    ["too long", Array(DEFAULT_MAX_PATH_LENGTH + 1).fill({ hash: sibling, position: "left" })],
   ];
   for (const [name, path] of malformed) {
     it(`rejects a malformed path: ${name}`, () => {
@@ -98,6 +98,25 @@ describe("fold", () => {
       expect(verifyInclusion(leaf, path, leaf)).toBe(false);
     });
   }
+
+  it("takes the path bound from the caller: 1025 leaves need 11 levels", () => {
+    const ls = leaves(2 ** DEFAULT_MAX_PATH_LENGTH + 1);
+    const root = merkleRoot(ls);
+    const path = inclusionPath(ls, 0);
+    expect(path).toHaveLength(DEFAULT_MAX_PATH_LENGTH + 1);
+    expect(verifyInclusion(ls[0], path, root)).toBe(false);
+    expect(verifyInclusion(ls[0], path, root, DEFAULT_MAX_PATH_LENGTH + 1)).toBe(true);
+  });
+
+  it("rejects a path bound that is not a non-negative integer", () => {
+    const [leaf] = leaves(1);
+    for (const bound of [NaN, null, -1, 1.5, true, "8"]) {
+      for (const path of [undefined, []]) {
+        expect(() => foldPath(leaf, path, bound as never)).toThrow(RangeError);
+        expect(() => verifyInclusion(leaf, path, leaf, bound as never)).toThrow(RangeError);
+      }
+    }
+  });
 });
 
 describe("known answers shared with Python", () => {

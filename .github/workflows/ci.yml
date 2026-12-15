@@ -66,6 +66,9 @@ jobs:
       - name: Lint TypeScript
         run: just lint-ts
 
+      - name: Check the passkey evidence models against their recorded results
+        run: just check-models
+
   generate-validate:
     name: Generate & Validate (${{ matrix.os }})
     strategy:

@@ -261,6 +261,17 @@ test-cov:
 test-ts:
     cd {{TS_DIR}} && {{yarn}} install && {{yarn}} test
 
+# Check the passkey evidence models against their recorded results: the registers, the model text each result
+# was recorded for, the generated documentation and the state charts. Runs no model checker and takes seconds.
+check-models:
+    cd {{TS_DIR}} && {{yarn}} install && {{yarn}} quint typecheck models/keylog.qnt && {{yarn}} quint typecheck models/chain.qnt && {{yarn}} node models/check.mts && {{yarn}} node models/charts.mts
+
+# Explore the passkey evidence models exhaustively with TLC, one module after the other, and record the results,
+# the documentation and the state charts (needs Java 21+; the 97 modules with a record took 91 hours, measured
+# with up to four jobs at once; see models/README.md). Name modules to explore only those.
+run-models *MODULES:
+    cd {{TS_DIR}} && {{yarn}} install && MVES_UPDATE=1 {{yarn}} node models/check.mts --run {{MODULES}} && MVES_UPDATE=1 {{yarn}} node models/charts.mts
+
 # Run the cross-runtime interop tests (requires both Python + TypeScript).
 test-interop:
     {{run}} python -m pytest tests/interop/ -v -rs

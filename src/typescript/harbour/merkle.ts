@@ -21,8 +21,8 @@ import canonicalize from "canonicalize";
 /** Members left out of a payload digest. */
 export const EXCLUDED_DIGEST_KEYS: readonly string[] = ["evidence", "proof"];
 
-/** Upper bound on `merklePath` length (2^32 payloads per assertion). */
-export const MAX_PATH_LENGTH = 32;
+/** Default bound on `merklePath` length, spec §5.2: 2^10 = 1024 payloads per assertion. */
+export const DEFAULT_MAX_PATH_LENGTH = 10;
 
 const NODE_PREFIX = Uint8Array.of(0x01);
 const B64URL = /^[A-Za-z0-9_-]*$/;
@@ -129,13 +129,21 @@ export function inclusionPath(
 /**
  * Fold `leaf` up `path` and return the root it commits to. An absent path
  * (`undefined` or `null`) or `[]` is the path of a batch of one. Throws
- * `MerklePathError` on a malformed path.
+ * `MerklePathError` on a malformed path or one longer than `maxPathLength`,
+ * and `RangeError` when `maxPathLength` is not a non-negative integer.
  */
-export function foldPath(leaf: Uint8Array, path: unknown): Uint8Array {
+export function foldPath(
+  leaf: Uint8Array,
+  path: unknown,
+  maxPathLength: number = DEFAULT_MAX_PATH_LENGTH,
+): Uint8Array {
+  if (!Number.isSafeInteger(maxPathLength) || maxPathLength < 0) {
+    throw new RangeError(`maxPathLength must be a non-negative integer, not ${String(maxPathLength)}`);
+  }
   if (path === undefined || path === null) return leaf;
   if (!Array.isArray(path)) throw new MerklePathError("merklePath must be a list");
-  if (path.length > MAX_PATH_LENGTH) {
-    throw new MerklePathError(`merklePath longer than ${MAX_PATH_LENGTH}`);
+  if (path.length > maxPathLength) {
+    throw new MerklePathError(`merklePath longer than ${maxPathLength}`);
   }
   let acc = leaf;
   for (const step of path) {
@@ -164,10 +172,11 @@ export function verifyInclusion(
   leaf: Uint8Array,
   path: unknown,
   root: Uint8Array,
+  maxPathLength: number = DEFAULT_MAX_PATH_LENGTH,
 ): boolean {
   let folded: Uint8Array;
   try {
-    folded = foldPath(leaf, path);
+    folded = foldPath(leaf, path, maxPathLength);
   } catch (e) {
     if (e instanceof MerklePathError) return false;
     throw e;

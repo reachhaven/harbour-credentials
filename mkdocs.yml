@@ -32,6 +32,9 @@ theme:
   icon:
     repo: fontawesome/brands/github
 
+extra_css:
+  - stylesheets/extra.css
+
 exclude_docs: |
   specs/references/did-webs-spec.md
   specs/references/keri-draft.md
@@ -50,6 +53,7 @@ plugins:
 markdown_extensions:
   - admonition
   - attr_list
+  - md_in_html
   - pymdownx.details
   - pymdownx.superfences:
       custom_fences:
@@ -75,6 +79,8 @@ nav:
   - Specifications:
       - DID Identity System: did-identity-system.md
       - Passkey Evidence: specs/passkey-evidence.md
+      - Passkey Evidence Model: specs/passkey-evidence-model.md
+      - Passkey Evidence State Charts: specs/passkey-evidence-states.md
       - Delegation Challenge Encoding: specs/delegation-challenge-encoding.md
       - DID Method Evaluation: specs/did-method-evaluation.md
       - Reference Specs: specs/references/README.md

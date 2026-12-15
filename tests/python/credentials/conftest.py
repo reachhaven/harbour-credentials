@@ -19,13 +19,8 @@ def _b64url_decode(s: str) -> bytes:
 
 
 # Find fixtures and examples directories
-_TEST_DIR = Path(__file__).resolve().parent
-_HARBOUR_ROOT = _TEST_DIR
-while (
-    _HARBOUR_ROOT.name != "harbour-credentials"
-    and _HARBOUR_ROOT != _HARBOUR_ROOT.parent
-):
-    _HARBOUR_ROOT = _HARBOUR_ROOT.parent
+# By position, not by the directory name: a clone or worktree may have any name.
+_HARBOUR_ROOT = Path(__file__).resolve().parents[3]
 
 FIXTURES_DIR = _HARBOUR_ROOT / "tests" / "fixtures"
 KEYS_DIR = FIXTURES_DIR / "keys"
