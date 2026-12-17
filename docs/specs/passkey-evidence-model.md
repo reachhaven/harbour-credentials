@@ -4,7 +4,7 @@
   implements, and a proposed combined design.
 - **Models:** `keylog.qnt` (the trust anchor key log) and `chain.qnt` (evidence chains), in
   `src/typescript/harbour/models/`. Its `README.md` says how to run them and how a result is recorded.
-- **Run time:** the 97 modules with a record took 91 hours of model checking together, measured with up to four jobs
+- **Run time:** the 108 modules with a record took 95 hours of model checking together, measured with up to four jobs
   at once. The other 10 modules do not finish at their bounds within the run limit of ten hours, and a module with
   smaller bounds stands in for each.
 - **State charts:** [Passkey evidence state charts](passkey-evidence-states.md), one chart per family of modules.
@@ -22,7 +22,7 @@ log server, so its signature alone must create no authority.
 **From whom.** The operator is the attacker. It signs anything, rewrites and reorders the logs it serves, and holds
 every passkey its owner replaced, lost or no longer uses. Against the design it may also hold the passkey of an
 insider, a current admin or member who signs whatever the operator shows them. In the key log it may also hold a
-recovery share, a key that the first log entry names for recovery after every admin key is lost. It holds fewer of
+recovery share, a key that the key log names for recovery when too few admins remain. It holds fewer of
 each than m, the number of trust anchor admins who must approve a critical key log entry such as a new admin seat.
 See [the attacker](#the-attacker).
 
@@ -50,17 +50,22 @@ resolved](#how-each-attack-is-resolved) names the pairs of modules that differ i
   the key log is meant to close the removed admin's authority. The witness, rules (a) and (b), and the check of every
   embedded approver credential are meant to close the three limits. Rule (a) says that a witnessed successor of an
   approver credential retires it. Rule (b) says that a witnessed removal of a credential retires it. Both rules work
-  only for a verifier that reads the complete witnessed credential log, and how a real verifier does that is open
-  ([Q1](#q1)).
+  only for a verifier that reads the complete witnessed credential log. A real verifier reads the retirement index of
+  [Q1](#q1) instead, which is argued, not modelled.
 - **Against an operator with one insider or one recovery share.** The design adds rules to both layers (see [The
-  design, layer by layer](#the-design-layer-by-layer)). The design admits limits. In the key log, admins can lower m to
-  what the operator holds, the operator can renew an insider's seat, and a recovery restores one admin instead of m.
-  The table below lists every scenario the register leaves open (see [Limits the design
-  admits](#limits-the-design-admits)).
+  design, layer by layer](#the-design-layer-by-layer)). Before the decisions, the design admits three limits in
+  the key log. Admins can lower m to what the operator holds, the operator can renew an insider's seat, and a recovery
+  restores one admin instead of m.
+- **The decided key log.** The [decisions](#decisions-taken) are meant to close the three limits and to leave the key
+  log no state it cannot leave. m is at least 2 and at most n, a renewal needs m approvals, recovery opens while fewer
+  admins than m remain and needs a threshold of its own, m admins can replace the recovery shares, and no anchored
+  entry stops the log from replaying. The modules `logDecided`, `logDecidedThreeAdmins`
+  and `logDecidedFourAdmins` check two, three and four admins. The table below lists every scenario the register leaves open (see [Limits the
+  design admits](#limits-the-design-admits)).
 - **Code.** No rule of the design has code yet. The library implements 2.0.0.
 
 <!-- mves:begin status -->
-97 of 107 modules have a record of the current model text; 10 do not finish at their bounds within the run limit (`chainTwoAdmins`, `chainTwoAdminsNoRuleB`, `chainInsiderNone`, `chainInsiderOrgAdmin`, `chainInsiderOtherOrganisation`, `chainInsiderMember`, `chainInsiderMemberNoTargetCheck`, `chainInsiderTrustAnchor`, `chainInsiderTrustAnchorQuorum`, `chainAll`). What the records show of each claim above (details in the [evidence tables](#evidence-tables)):
+108 of 118 modules have a record of the current model text; 10 do not finish at their bounds within the run limit (`chainTwoAdmins`, `chainTwoAdminsNoRuleB`, `chainInsiderNone`, `chainInsiderOrgAdmin`, `chainInsiderOtherOrganisation`, `chainInsiderMember`, `chainInsiderMemberNoTargetCheck`, `chainInsiderTrustAnchor`, `chainInsiderTrustAnchorQuorum`, `chainAll`). What the records show of each claim above (details in the [evidence tables](#evidence-tables)):
 
 | Claim | What the records show |
 | --- | --- |
@@ -73,22 +78,18 @@ resolved](#how-each-attack-is-resolved) names the pairs of modules that differ i
 | The design is meant to close the removed trust anchor admin's authority: trust anchor authority from the key log alone | shown for `trustAnchorAuthorityNeedsActiveAdmin` |
 | The design is meant to close the three chain limits: the witness, rules (a) and (b), the approver chain check | shown for `removedOrgAdminApprovesNothingNew`, `retiredPasskeyEndorsesNothing`, `approvalsSignedWhileActive` |
 | The key log limits against one insider or one recovery share | breaks in `logAll`: `loweredQuorumKeepsLogHonest`, `operatorRenewsNoSeat`, `quorumCanBeRestored` |
-| What the design leaves open, by the register: 9 scenarios | [S37](#s37), [S38](#s38), [S39](#s39), [S41](#s41), [S49](#s49), [S51](#s51), [S54](#s54), [S55](#s55), [S56](#s56): each says why in [Scenario by scenario](#scenario-by-scenario) |
+| The decided key log is meant to close them and never to get stuck: m of at least 2, a renewal by m, recovery below m with a threshold of its own, replaceable recovery shares, an anchored log that always replays (for the honest parties' entries; the skip of a failing entry the operator anchors is argued), and a stall that ends with the seat the honest parties gave | shown for `loweredQuorumKeepsLogHonest`, `operatorRenewsNoSeat`, `quorumCanBeRestored`, `sharesCanBeReplaced`, `witnessedLogReplays`, `stallIsBounded` |
+| What the design leaves open, by the register: 4 scenarios | [S37](#s37), [S38](#s38), [S49](#s49), [S56](#s56): each says why in [Scenario by scenario](#scenario-by-scenario) |
 <!-- mves:end status -->
 
-### Decisions that wait
+### Decisions taken
 
-The [decisions](#decisions-to-take) are yours. Each one gives the options, their consequences and a recommendation of
-this analysis. Read them in this order.
-
-| Order | Decisions | Why they come first |
-| --- | --- | --- |
-| 1 | [Q18](#q18), [Q19](#q19), [Q20](#q20), [Q21](#q21), [Q22](#q22), [Q23](#q23) | The design reverses a decision written down before: in the 2.0.0 spec, in a commit, or on this page as committed in cf34e9c. Each shows what was decided and where, what the design proposes, and the evidence. |
-| 2 | [Q15](#q15), [Q17](#q17) | The recommendation would reverse a decision of a commit: batch paths for key log entries (commit 733cdfe), and the `0x` form of a status entry `id` (commits 249b45c and 0494447). |
-| 3 | [Q1](#q1), [Q6](#q6), [Q7](#q7), [Q8](#q8), [Q24](#q24), [Q25](#q25) | The spec changes cannot be written without them. [Rules (a), (b) and (c)](#the-evidence-chain), the rules by which a witnessed event retires an approver credential, need how a verifier shows absence, the witness statement, the witness party and the fields of a logged removal. Counting m approvals needs a rule for one evidence object that fails. Rule (c) needs the issuer's duty after an offboarding. |
-| 4 | [Q9](#q9), [Q10](#q10), [Q11](#q11), [Q12](#q12), [Q14](#q14), [Q16](#q16) | Each decides whether an attack the design leaves open stays open. |
-| 5 | [Q2](#q2), [Q3](#q3), [Q4](#q4), [Q5](#q5) | Operating rules around the witnessed log. |
-| 6 | [Q13](#q13) | Retiring a signing key, outside the models. |
+Every question under [Decisions](#decisions) was decided on 2026-12-15. The rule behind them is that the trust anchor
+key log has at least two admins and m of at least 2 (n ≥ 2, m ≥ 2, m ≤ n), and that every larger setup must work.
+Each question keeps its options and their consequences, and gives the decision with its basis and cost. Six
+decisions differ from the recommendation this analysis made before, and each says why: [Q1](#q1), [Q7](#q7),
+[Q9](#q9), [Q10](#q10), [Q12](#q12) and [Q16](#q16). [Q13](#q13) had no recommendation. [Q26](#q26) and [Q27](#q27)
+are new. The models of the decided key log are the family `logDecided` in `keylog.qnt`.
 
 ## How to read this page
 
@@ -110,10 +111,10 @@ names its source instead: the specification, a library function in both runtimes
 | --- | --- |
 | module | The model with every constant set. A **design** module sets the constants of a design. A **control** differs from its design in one constant: one rule switched off, or one more thing in the operator's hands. A **family** is a design and its controls. The state chart page draws one chart per family. |
 | guarantee | A property that must hold in every state. Its verdict is "holds" or "breaks". |
-| limit | A known weakness, stated as a property and checked to break where it is open. A break shows that the attack is real. It is not a fault of the model. 2.0.0 has four limits, which the design is meant to close: `removalNotYetSeenIsWithheld`, `removedOrgAdminApprovesNothingNew`, `retiredPasskeyEndorsesNothing` and `approvalsSignedWhileActive`. Besides these, 2.0.0 does not keep several guarantees against the operator alone (see [The result in short](#the-result-in-short)). The design admits three: `loweredQuorumKeepsLogHonest`, `operatorRenewsNoSeat` and `quorumCanBeRestored`. |
+| limit | A known weakness, stated as a property and checked to break where it is open. A break shows that the attack is real. It is not a fault of the model. 2.0.0 has four limits, which the design is meant to close: `removalNotYetSeenIsWithheld`, `removedOrgAdminApprovesNothingNew`, `retiredPasskeyEndorsesNothing` and `approvalsSignedWhileActive`. Besides these, 2.0.0 does not keep several guarantees against the operator alone (see [The result in short](#the-result-in-short)). The design before the decisions (`logAll`) admits three: `loweredQuorumKeepsLogHonest`, `operatorRenewsNoSeat` and `quorumCanBeRestored`. The decided design closes them (`logDecided`). |
 | observation | A situation the model must be able to reach, so that a guarantee does not hold only because nothing happens. Its verdict is "reached" or "never reached". |
 | no evidence | The guarantee holds, but the module never reaches the situation the guarantee is about (see [Premises](#premises)). |
-| definitional | The property restates what the verifier is given in `chain.qnt`, or a rule it applies. It breaks only where that input or rule is switched off. |
+| definitional | The property restates what the verifier is given in `chain.qnt`, a rule it applies, or a rule the honest parties follow (`honestEntriesListNoFormerKey` restates `FreshPasskeys`). It breaks only where that input or rule is switched off. |
 | open | No rule of the design closes it. |
 | not run yet | The module has no record of the current model text. A record of an older model text counts as none. |
 | not shown yet | No recorded pair of modules shows it yet. The cell names the pair that will, and which of its modules is not run yet. |
@@ -125,8 +126,8 @@ names its source instead: the specification, a library function in both runtimes
 
 | Name | Who |
 | --- | --- |
-| A1, A2 | Trust anchor admins in `keylog.qnt`. In `logAll` and its controls, A1 is the insider. On a chart, A1' is A1's replacement passkey and A1+ their second passkey. |
-| R1, R2 (R in the 2.0.0 modules) | Recovery shareholders. In `logAll` and its controls the operator holds R1. |
+| A1 to A4 | Trust anchor admins in `keylog.qnt`. A3 only in `logDecidedThreeAdmins`, `logDecidedThreeAdminsSharedThreshold` and `logDecidedFourAdmins`, A4 only in `logDecidedFourAdmins`. In `logAll`, its controls and the `logDecided` modules, A1 is the insider. On a chart, A1' is A1's replacement passkey, A1+ their second passkey, and A1'', A1''' the new passkeys a seat lists after those (`FreshPasskeys`). |
+| R1, R2 (R in the 2.0.0 modules), R3 | Recovery shareholders. In `logAll`, its controls and the `logDecided` modules the operator holds R1. R3 is the share that replaces R1 in a `recovery_shares` entry. |
 | X | The operator's passkey in `keylog.qnt`. In `chain.qnt` it is X0. |
 | A, passkey A0 | The trust anchor admin in `chain.qnt`. G0 is the passkey of a second trust anchor admin, only with `TaQuorum = 2`. |
 | O1, O2 | Organisations. |
@@ -143,8 +144,9 @@ names its source instead: the specification, a library function in both runtimes
   credential seats or renews the admin, and the seat ends at that credential's `exp`.
 - **Own entry.** A credential or `passkey_revoked` entry for an admin, approved by nothing but that admin's own
   passkeys. For an insider, the operator's passkey also counts once the insider's record lists it. An own entry
-  changes the admin's passkeys. A credential entry also renews the seat, because every credential carries a new
-  `exp`. Under m-of-n an own entry needs one approval.
+  changes the admin's passkeys. Under m-of-n an own entry needs one approval. Before the decisions a credential
+  entry also renews the seat, because every credential carries a new `exp`. In the decided design an own entry keeps
+  the seat's `exp`, and a renewal needs m ([Q9](#q9)).
 - **`at`.** The time a key log entry was logged. With a witness, it is the time the witness cosigned the entry.
   "The check at `at`" asks that the approving passkey is active at `at` as well as at the credential's `iat`.
 - **Insider.** A current admin or member whose passkey signs whatever the operator shows it. A **former admin** was
@@ -155,7 +157,8 @@ names its source instead: the specification, a library function in both runtimes
 - **Revocation instruction.** A signed `haven:RevokeCredential` (§3). In the design every removal is a revocation
   instruction that the witness logs.
 - **Witness statement.** What the witness gives with each credential and each instruction: its position in the
-  witnessed log and its witnessed time. Its form is open ([Q6](#q6)).
+  witnessed log and its witnessed time. In the decided design it is the anchoring position on the witness chain, which
+  the author gets before signing and puts in `evidence` ([Q6](#q6)).
 
 ## What is protected, and from whom
 
@@ -209,7 +212,7 @@ The analysis gives the operator more in three steps. Each step is a set of modul
    `logV200AllAttacks` it also makes former and replaced passkeys sign any entry. In every chain module it signs
    credentials without the issuer's duties and uses every passkey whose holder no longer speaks for their role
    (`usable` in `chain.qnt`).
-2. **The operator with insiders below m.** In `logAll`, its controls and the two candidate modules, the operator also
+2. **The operator with insiders below m.** In `logAll`, its controls and the `logDecided` modules, the operator also
    holds insider A1's passkeys and recovery share R1, with m = 2. It makes every passkey and share it holds sign any
    entry (`ColludersSignAnything`), holds the passkeys their owners replaced (`RotatedOutKeys`) and logs entries
    again (`Relogging`). In the chain, the `chainInsider*` modules make one passkey at a time an insider: O1's admin
@@ -256,7 +259,9 @@ The analysis gives the operator more in three steps. Each step is a set of modul
 
 ## The design, layer by layer
 
-This section lists every rule of the design. Each rule says what 2.0.0 does today, with the spec section and the
+This section lists every rule of the design as it stood before the [decisions](#decisions) of 2026-12-15. The
+decisions add rules and change some below: see the decisions and [Changes the decisions
+add](#changes-the-decisions-add). Each rule says what 2.0.0 does today, with the spec section and the
 functions in both runtimes, then what the design changes, then the constant that switches the rule in the model. The
 two are never in one sentence. Today is what the code does, and the design is a proposed spec change. Where a rule
 reverses a decision written in the 2.0.0 spec, in a commit or on this page as committed in cf34e9c, it links that
@@ -265,13 +270,15 @@ decision.
 The design has two layers, after the `DIDMultisigController` of ASCS-eV/on-chain-ssi:
 
 - **Speed layer.** One passkey suffices for routine approvals. A trust anchor admin onboards an organisation, an
-  organisation admin approves a member, and a holder endorses their own replacement passkey.
+  organisation admin approves a member, and a holder endorses their own replacement passkey. The decisions make
+  onboarding an organisation need m trust anchor admins ([Q10](#q10)).
 - **Security layer.** m of n trust anchor admins approve the critical changes: the genesis entry of the key log,
   seating and removing a trust anchor admin, changing m, and recovery. Recovery after every admin key is gone needs m
-  of n recovery shareholders. A key log entry then carries a list of evidence objects with a threshold.
+  of n recovery shareholders. The decisions open recovery while fewer admins than m remain, under a threshold of its
+  own ([Q11](#q11), [Q14](#q14)). A key log entry then carries a list of evidence objects with a threshold.
 
 on-chain-ssi gets ordering and witnessing from its chain. This design is off-chain. The operator orders the log, so
-the witness stays a separate switch of the model.
+the witness stays a separate switch of the model. The decisions anchor the key log on the Base chain ([Q7](#q7)).
 
 ### The trust anchor key log
 
@@ -285,7 +292,8 @@ in `src/typescript/harbour/evidence.ts`. Its view at an instant is `TrustAnchorK
     replays enforce this.
   - *The design.* The genesis entry seats the n founding admins, carries m of their approvals, and names the
     recovery shareholders and m. Seating, demoting and revoking an admin, changing m and recovery need m approvals.
-    A credential entry approved by nothing but its holder's own passkeys needs one.
+    A credential entry approved by nothing but its holder's own passkeys needs one. The decisions keep its seat's
+    `exp`, so a renewal needs m ([Q9](#q9)).
   - *Model.* `MultiSig`, `Quorum`, `QuorumAdminChanges`.
 - **The quorum counts admins, not passkeys.**
   - *Today.* The replay binds every `credentialId` to the `sub` of the credential that lists it, and a
@@ -311,7 +319,8 @@ in `src/typescript/harbour/evidence.ts`. Its view at an instant is `TrustAnchorK
     and a re-bootstrap after every admin key was lost". `_verify_logged_assertion` accepts such an entry through
     `_own_passkey`, and `verifyLoggedAssertion` through `ownPasskey`.
   - *The design.* Only the genesis entry approves itself. Later, while no admin passkey is active, only m recovery
-    shareholders seat an admin, and a recovery entry seats one.
+    shareholders seat an admin, and a recovery entry seats one. The decisions open recovery while fewer admins than
+    m remain, under a threshold of its own ([Q11](#q11), [Q14](#q14)).
   - *Model.* `Bootstrap = "Recovery"`. This reverses the re-bootstrap 2.0.0 allows: [Q20](#q20).
 - **No entry is logged twice.**
   - *Today.* A credential `jti` is logged once (§4.5 chain check 2). Both replays refuse a `jti` logged before.
@@ -333,6 +342,7 @@ in `src/typescript/harbour/evidence.ts`. Its view at an instant is `TrustAnchorK
   - *The design.* A witness cosigns every head, only as an extension of the head it cosigned before, and at the time
     it is shown. The verifier takes each entry's `at` from the witness, requires the approving passkey in
     `keysAt(at)` as well as in `keysAt(iat)`, and accepts only the head the witness cosigned last.
+    The decisions make the Base chain the witness ([Q7](#q7)).
   - *Model.* `Witness`, `CheckAtLogTime`.
 - **Pinning.**
   - *Today.* Every entry carries `prev` and `hash`, and the replay recomputes the chain (§4.5 chain check 1). The
@@ -455,7 +465,8 @@ an insider or with signed removals switches them on.
   CRSet](#a-split-view-of-the-crset)).
 - **Organisation key logs** (`OrgLogs`, issue reachhaven/harbour-credentials#20). An organisation admin's authority
   comes from a key log of the organisation, with the rules of the trust anchor key log, instead of from the attached
-  approver credential. A per-organisation log is one candidate answer to [Q1](#q1).
+  approver credential. A per-organisation log was one answer to [Q1](#q1), which took a retirement index on the
+  witness chain instead.
 
 What each option is for, from the pairs of modules that differ in it alone:
 
@@ -474,7 +485,8 @@ may seat an organisation's admins (§4.3 step 7, [Q3](#q3)).
 
 ### Candidates
 
-These were examined, and whether the design takes them is a decision.
+These were examined as candidates. The decisions of 2026-12-15 take all four ([Q9](#q9), [Q10](#q10), [Q14](#q14),
+[Q15](#q15)).
 
 - **Two trust anchor admins approve every organisation credential and every organisation admin seat.** Model:
   `TaQuorum = 2`. See [Q10](#q10).
@@ -555,15 +567,20 @@ The rules of the trust anchor key log:
 | <a id="rule-keylog-Pinning"></a>A verifier accepts only a log that starts with the first entry it is configured with and extends the head it accepted before (`keylog` `Pinning`) | The `prev` and `hash` of every entry (§4.5 chain check 1) and two hashes the verifier keeps: the first entry's and the latest head's (§7 names this as future work). | design | [S15](#s15), [S20](#s20) | `pinnedVerifierRejectsFork`, `operatorAloneSeatsNoAdmin` | `logV200Pinned` against `logV200`<br>`logCombinedMinimal` against `logCombinedMinimalNoPinning` |
 | <a id="rule-keylog-MultiSig"></a>A key log entry carries a list of evidence objects, and the first entry seats every founder (`keylog` `MultiSig`) | §4.1: `evidence` of a logged credential holds one object per approver. §4.5: the first entry names the founders, m and the recovery keys. | design | [S36](#s36) | `unchangedQuorumKeepsLogHonest`<br>also breaks in the pair, not credited to it: `removedAdminApprovesNothingNew` | `logAll` against `logAllQuorum1` |
 | <a id="rule-keylog-Quorum"></a>m = 2 admins approve an entry of the security layer (`keylog` `Quorum`) | m stands in the first entry and in every entry that changes it. The replay counts the evidence objects of an entry against the m in force. | design | [S36](#s36) | `unchangedQuorumKeepsLogHonest`<br>also breaks in the pair, not credited to it: `removedAdminApprovesNothingNew` | `logAll` against `logAllQuorum1` |
-| <a id="rule-keylog-QuorumAdminChanges"></a>Seating, demoting and revoking a trust anchor admin needs m approvals (`keylog` `QuorumAdminChanges`) | §4.5 chain checks 2 and 3 count m evidence objects on a `credential` entry that seats or demotes and on a `revocation` entry. A credential approved by its holder's own passkeys alone needs no other approval. It changes the holder's passkeys and, since every credential carries a new `exp`, may renew the seat too. | design | [S36](#s36), [S58](#s58) | `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorChangesNoThreshold`, `recoverySharesBelowQuorumSeatNobody`, `unchangedQuorumKeepsLogHonest`<br>also breaks in the pair, not credited to it: `operatorSeatsNoAdmin`, `operatorRemovesNoAdmin`, `replacedPasskeyApprovesNothing`, `belowQuorumApprovesOnlyOwnChanges`, `removedAdminApprovesNothingNew` | `logAll` against `logAllQuorumSecurityLayerOnly` |
+| <a id="rule-keylog-QuorumAdminChanges"></a>Seating, demoting and revoking a trust anchor admin needs m approvals (`keylog` `QuorumAdminChanges`) | §4.5 chain checks 2 and 3 count m evidence objects on a `credential` entry that seats or demotes and on a `revocation` entry. A credential approved by its holder's own passkeys alone needs no other approval. It changes the holder's passkeys and, since every credential carries a new `exp`, may renew the seat too; with `RenewalNeedsQuorum` (Q9) it keeps the seat's `exp`, and a renewal needs m. | design | [S36](#s36), [S58](#s58) | `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorChangesNoThreshold`, `recoverySharesBelowQuorumSeatNobody`, `unchangedQuorumKeepsLogHonest`<br>also breaks in the pair, not credited to it: `operatorSeatsNoAdmin`, `operatorRemovesNoAdmin`, `replacedPasskeyApprovesNothing`, `belowQuorumApprovesOnlyOwnChanges`, `removedAdminApprovesNothingNew` | `logAll` against `logAllQuorumSecurityLayerOnly` |
 | <a id="rule-keylog-Witness"></a>A witness cosigns every head of the key log, only as an extension of the head it cosigned before and at the time it is shown (`keylog` `Witness`) | A cosigned checkpoint of the key log, from a party other than the operator that checks every head extends the one it cosigned before, in the style of a C2SP tlog-witness. An RFC 3161 timestamp over the head `hash` gives the time but not that check. The verifier takes every `at` from it and accepts only the head cosigned last (§7 names this as future work). | design | [S15](#s15), [S18](#s18), [S19](#s19), [S20](#s20), [S23](#s23), [S35](#s35) | `removalNotYetSeenIsWithheld`, `operatorAloneSeatsNoAdmin`, `pinnedVerifierRejectsFork`, `acceptedLogDropsNothing`, `acceptedLogIsComplete`, `operatorSeatsNoAdmin`, `replacedPasskeyApprovesNothing`<br>also breaks in the pair, not credited to it: `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorRemovesNoAdmin`, `operatorChangesNoThreshold`, `recoverySharesBelowQuorumSeatNobody`, `unchangedQuorumKeepsLogHonest` | `logCombinedWitness` against `logCombinedMinimal`<br>`logCombinedWitnessNoPinning` against `logCombinedMinimalNoPinning`<br>`logCombinedFull` against `logCombinedFullNoWitness`<br>`logAll` against `logAllNoWitness` |
-| <a id="rule-keylog-QuorumByPerson"></a>A quorum counts admins, each once, whatever the number of their passkeys (`keylog` `QuorumByPerson`) | §4.5: the replay binds every `credentialId` to the `sub` of the credential that lists it, and the threshold counts distinct `sub`. | design | [S33](#s33), [S36](#s36) | `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorChangesNoThreshold`, `quorumCountsAdmins`, `unchangedQuorumKeepsLogHonest`<br>also breaks in the pair, not credited to it: `operatorSeatsNoAdmin`, `operatorRemovesNoAdmin`, `belowQuorumApprovesOnlyOwnChanges` | `logAll` against `logAllQuorumByPasskey` |
+| <a id="rule-keylog-QuorumByPerson"></a>A quorum counts admins, each once, whatever the number of their passkeys (`keylog` `QuorumByPerson`) | §4.5: the replay binds every `credentialId` to the `sub` of the credential that lists it, and the threshold counts distinct `sub`. | design | [S33](#s33), [S36](#s36) | `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorChangesNoThreshold`, `quorumCountsAdmins`, `unchangedQuorumKeepsLogHonest`<br>also breaks in the pair, not credited to it: `operatorSeatsNoAdmin`, `operatorRemovesNoAdmin`, `belowQuorumApprovesOnlyOwnChanges`, `loweredQuorumKeepsLogHonest`, `operatorRenewsNoSeat`, `quorumCanBeRestored`, `operatorChangesNoShares`, `stallIsBounded` | `logAll` against `logAllQuorumByPasskey`<br>`logDecided` against `logDecidedQuorumByPasskey` |
 | <a id="rule-keylog-PkRevNeedsQuorum"></a>Removing another admin's passkey needs the approvals of a removal (`keylog` `PkRevNeedsQuorum`) | §4.5 chain check 3: a `passkey_revoked` entry that the owner of the passkey did not approve carries m evidence objects. | design | [S34](#s34), [S36](#s36) | `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorRemovesNoAdmin`, `unchangedQuorumKeepsLogHonest`<br>also breaks in the pair, not credited to it: `replacedPasskeyApprovesNothing`, `belowQuorumApprovesOnlyOwnChanges`, `removedAdminApprovesNothingNew` | `logAll` against `logAllPkRevBySingle` |
 | <a id="rule-keylog-RemovalByActiveKey"></a>A passkey that approves its own `passkey_revoked` entry must be listed and active, like any approver (`keylog` `RemovalByActiveKey`) | §4.5 chain check 3: the owner's evidence is checked against `keysAt`, as every approval is. | design | [S57](#s57) | `acceptedLogIsHonest`, `operatorRemovesNoAdmin`<br>also breaks in the pair, not credited to it: `belowQuorumApprovesOnlyOwnChanges`, `unchangedQuorumKeepsLogHonest` | `logAll` against `logAllRemovalByAnyKey` |
 | <a id="rule-keylog-LoggedOnce"></a>Nothing signed is logged twice: a credential by its `jti`, an instruction by its `nonce` (`keylog` `LoggedOnce`) | `jti` of a logged credential (§4.5 chain check 2, in 2.0.0) and `nonce` of a logged instruction (§3). New: the replay refuses an instruction whose `nonce` an earlier entry carries. | design | [S40](#s40) | `nothingIsLoggedTwice`<br>also breaks in the pair, not credited to it: `acceptedLogIsHonest`, `acceptedLogDropsNothing`, `acceptedLogIsComplete`, `acceptedStateIsHonest`, `operatorRemovesNoAdmin`, `operatorChangesNoThreshold`, `removedAdminApprovesNothingNew`, `loweredQuorumKeepsLogHonest`, `unchangedQuorumKeepsLogHonest` | `logAll` against `logAllRelogInstructions`<br>`logReplayThreshold` against `logReplayThresholdJtiOnly`<br>`logReplayRemoval` against `logReplayRemovalJtiOnly`<br>`logReplayPasskey` against `logReplayPasskeyJtiOnly` |
 | <a id="rule-keylog-RevokeRemovesHolder"></a>A `revocation` entry removes the admin the revoked credential was logged for, whichever credential they hold now (`keylog` `RevokeRemovesHolder`) | §4.5 replay of `revocation`: remove the record of the `sub` whose credential had that `jti`. 2.0.0 removes only a record whose current `jti` matches, which a successor credential evades. | design | [S36](#s36) | `acceptedStateIsHonest` | `logAll` against `logAllRevokeByJti` |
-| <a id="rule-keylog-RenewalNeedsQuorum"></a>A credential that ends later than its holder's seat needs m approvals, the holder's own renewal included (`keylog` `RenewalNeedsQuorum`) | §4.5 chain check 2: the replay compares the `exp` of a logged credential with the `exp` of its holder's record. A later one counts m evidence objects. A credential approved by its holder alone keeps the record's `exp`. | candidate | [S54](#s54) | `operatorRenewsNoSeat` | `logAllRenewalNeedsQuorum` against `logAll` |
-| <a id="rule-keylog-RecoveryBelowQuorum"></a>m recovery shareholders seat someone without an active passkey while fewer admins than m have one, not only once none has (`keylog` `RecoveryBelowQuorum`) | §4.5 chain check 2: the replay counts the admins with an active passkey at the entry's `iat` and at its log time, and opens recovery while they are fewer than m, for a `sub` that is none of them. An entry that carries a recovery share counts recovery shares alone. New: no recovery evidence object exists in 2.0.0 (see the spec changes). | candidate | [S55](#s55) | `quorumCanBeRestored` | `logAllRecoveryBelowQuorum` against `logAll` |
+| <a id="rule-keylog-RenewalNeedsQuorum"></a>A credential that ends later than its holder's seat needs m approvals, the holder's own renewal included (`keylog` `RenewalNeedsQuorum`) | §4.5 chain check 2: the replay compares the `exp` of a logged credential with the `exp` of its holder's record. A later one counts m evidence objects. A credential approved by its holder alone keeps the record's `exp`. | design | [S54](#s54), [S62](#s62) | `operatorRenewsNoSeat`, `stallIsBounded` | `logAllRenewalNeedsQuorum` against `logAll`<br>`logDecided` against `logDecidedNoRenewalQuorum` |
+| <a id="rule-keylog-RecoveryBelowQuorum"></a>m recovery shareholders seat someone without an active passkey while fewer admins than m have one, not only once none has (`keylog` `RecoveryBelowQuorum`) | §4.5 chain check 2: the replay counts the admins with an active passkey at the entry's `iat` and at its log time, and opens recovery while they are fewer than m, for a `sub` that is none of them. An entry that carries a recovery share counts recovery shares alone. New: no recovery evidence object exists in 2.0.0 (see the spec changes). | design | [S41](#s41), [S55](#s55) | `quorumCanBeRestored` | `logAllRecoveryBelowQuorum` against `logAll`<br>`logDecided` against `logDecidedRecoveryWhileEmpty` |
+| <a id="rule-keylog-MinQuorum"></a>m is never below 2: no single admin and no single stolen passkey acts on the security layer (`keylog` `MinQuorum`) | §4.5 chain check 2: the replay refuses a change of m below 2, and the first entry seats at least two founders with m of at least 2. 2.0.0 has one admin and no m. The models show the refusal of a lower m; only the honest genesis writes a first entry, so its count of founders is argued, not modelled. | design | [S39](#s39) | `loweredQuorumKeepsLogHonest`<br>also breaks in the pair, not credited to it: `stallIsBounded` | `logDecided` against `logDecidedNoQuorumFloor` |
+| <a id="rule-keylog-ShareRotation"></a>m admins replace the recovery shares, so a lost or leaked share does not stay in force (`keylog` `ShareRotation`) | §4.5 chain check 2: a new `recovery_shares` entry, approved like a change of m, names the shares in force from then on. The replay checks a recovery share against the shares in force, not against the first entry's. | design | [S59](#s59) | `sharesCanBeReplaced` | `logDecided` against `logDecidedFixedShares` |
+| <a id="rule-keylog-RecoveryThreshold"></a>Recovery needs a threshold of its own, never above the number of recovery shares, not the m in force (`keylog` `RecoveryThreshold`) | §4.5 chain check 2: the first entry and every `recovery_shares` entry set the recovery threshold, at least 2 and at most the shares they name. A recovery entry needs that many shares. A change of m leaves it as it is. | design | [S61](#s61) | `quorumCanBeRestored`<br>also breaks in the pair, not credited to it: `sharesCanBeReplaced` | `logDecidedThreeAdmins` against `logDecidedThreeAdminsSharedThreshold` |
+| <a id="rule-keylog-AnchorChecks"></a>The honest parties build on the anchored log, and no entry that fails on it counts (`keylog` `AnchorChecks`) | §4.5 and §7: an author reads the anchored key log and submits only an entry that passes the chain check on it, and the replay skips an anchored entry that fails, so no entry anyone anchors stops the log from replaying. The models check the first half; their operator anchors only a log that replays, so the skip is argued, not modelled. | design | [S60](#s60) | `witnessedLogReplays` | `logDecided` against `logDecidedUncheckedAnchoring` |
+| <a id="rule-keylog-FreshPasskeys"></a>No honest entry lists a passkey again once it is no longer active (`keylog` `FreshPasskeys`) | §4.5: a seat lists the holder's passkey only while it is active; anyone whose passkey was removed or whose seat lapsed registers a new one, a recovery included, and a removed second passkey is not added again. The replay can check it: a credential entry that lists a passkey an earlier entry listed and that is no longer active fails. | design | [S63](#s63) | `honestEntriesListNoFormerKey` | `logDecided` against `logDecidedRelistsPasskeys` |
 <!-- mves:end rules-keylog -->
 
 The rules of the evidence chain:
@@ -581,7 +598,7 @@ The rules of the evidence chain:
 | <a id="rule-chain-RemovalMustVerify"></a>Rules (b) and (c) count only a removal instruction that verifies (`chain` `RemovalMustVerify`) | §4.3 "For an instruction": the logged instruction is verified, authority and target included, at its own witnessed position. | design | [S44](#s44) | `everyIssuerCheckedCredentialVerifies`, `removalsCountExactlyWhenAuthorised`<br>also breaks in the pair, not credited to it: `issuerSignedCredentialsVerify` | `chainRemovals` against `chainRemovalsJunkCounted`<br>`chainInsiderMemberOneTick` against `chainInsiderMemberJunkCountedOneTick` |
 | <a id="rule-chain-WitnessOrder"></a>The witness's order, not the timestamps, decides whether a trust anchor admin signed before their removal (`chain` `WitnessOrder`) | New: the witness statement of a credential or instruction names the key log head the witness had cosigned when it logged it. The verifier looks the approving passkey up in the log up to that head. | design | [S43](#s43) | `approvalsSignedWithAuthority`<br>also breaks in the pair, not credited to it: `removedOrgAdminApprovesNothingNew`, `retiredPasskeyEndorsesNothing`, `approvalsSignedWhileActive`, `everyIssuerCheckedCredentialVerifies`, `removalsCountExactlyWhenAuthorised`, `operatorCredentialsNeedInsider`, `trustAnchorAuthorityNeedsActiveAdmin`, `issuerSignedCredentialsVerify`, `trustAnchorInsiderApprovesNothingAlone` | `chainRemovals` against `chainRemovalsByTimestamp`<br>`chainRemovals` against `chainRemovalsByTimestampInclusive` |
 | <a id="rule-chain-OrgRemovalRetires"></a>Rule (c): a witnessed removal of an organisation credential retires every approver credential of that organisation (`chain` `OrgRemovalRetires`) | New: the logged removal records the kind and the subject of its target. A verifier of a member chain never sees the organisation credential, so the instruction alone has to say that it removes organisation O. | design | [S43](#s43), [S48](#s48) | `approvalsSignedWithAuthority`, `offboardedOrganisationApprovesNothingNew`<br>also breaks in the pair, not credited to it: `removedOrgAdminApprovesNothingNew`, `retiredPasskeyEndorsesNothing`, `approvalsSignedWhileActive`, `operatorCredentialsNeedInsider` | `chainOffboarding` against `chainOffboardingNoRuleC` |
-| <a id="rule-chain-TaQuorum"></a>Two trust anchor admins approve an organisation credential and an organisation admin's seat (`chain` `TaQuorum`) | §4.1: `evidence` of a credential that needs trust anchor authority holds two objects by different admins of the key log. 2.0.0 allows exactly one. | candidate | [S51](#s51) | `trustAnchorInsiderApprovesNothingAlone`<br>also breaks in the pair, not credited to it: `trustAnchorAuthorityNeedsActiveAdmin`, `approvalsSignedWhileActive` | `chainInsiderTrustAnchorQuorumOneTickOneMove` against `chainInsiderTrustAnchorOneTickOneMove` |
+| <a id="rule-chain-TaQuorum"></a>m trust anchor admins, two in the models, approve an organisation credential and an organisation admin's seat (`chain` `TaQuorum`) | §4.1: `evidence` of a credential that needs trust anchor authority holds m objects by different admins of the key log, the m of the key log (Q10); the models set two. 2.0.0 allows exactly one. | design | [S51](#s51) | `trustAnchorInsiderApprovesNothingAlone`<br>also breaks in the pair, not credited to it: `trustAnchorAuthorityNeedsActiveAdmin`, `approvalsSignedWhileActive` | `chainInsiderTrustAnchorQuorumOneTickOneMove` against `chainInsiderTrustAnchorOneTickOneMove` |
 <!-- mves:end rules-chain -->
 
 ## How each attack is resolved
@@ -607,7 +624,8 @@ are under [Limits the design admits](#limits-the-design-admits).
 
 ### The operator alone rewrites the key log
 
-**Scenarios** S15, S16, S20. **Chart:** [the key log against everything the operator can do][c-keylog-attacks].
+**Scenarios** S15, S16, S20, S60. **Charts:** [the key log against everything the operator can do][c-keylog-attacks]
+and [the decided design][c-keylog-decided].
 
 - **The attack.** With every signing key and the log server, the operator appends an entry that seats its own
   passkey (S15). Or it appends unsigned `passkey_revoked` entries until no admin is left, to reopen the bootstrap
@@ -632,6 +650,16 @@ are under [Limits the design admits](#limits-the-design-admits).
   verifier accepts the operator's own log that starts with its self-approved seat: `logCombinedMinimal` against
   `logCombinedMinimalNoPinning` breaks `operatorAloneSeatsNoAdmin` and `pinnedVerifierRejectsFork`, and
   `logCombinedWitnessNoPinning` against `logCombinedMinimalNoPinning` breaks them too.
+- **A log nobody can accept again (S60).** With a witness that holds whatever it is given, one entry that fails the
+  chain check ends the log. Every later log must extend the witnessed one, and the replay checks every entry again.
+  In the design before the decisions the honest parties build on their own record. Once an insider's own entry has
+  replaced the insider's passkey in the anchored log, an honest entry approved by the old passkey passes in their
+  record, fails in the anchored log, and is anchored all the same. The decided design closes it with `AnchorChecks`:
+  the honest parties read the anchored log and submit only an entry that passes on it, and the replay skips an
+  anchored entry that fails ([Q7](#q7)). `witnessedLogReplays` is the property for the honest parties' half,
+  `logDecided` against `logDecidedUncheckedAnchoring` the pair. The model's operator anchors only a log that replays,
+  so the skip of an entry the operator anchors is argued, not modelled. With the rule the honest parties also see what the operator anchored
+  through an insider, so they act on the log a verifier accepts.
 
 <!-- mves:begin group-kl-fork -->
 Scenarios of this group, in `keylog`:
@@ -639,8 +667,9 @@ Scenarios of this group, in `keylog`:
 - [S15](#s15), attack: The operator alone seats a trust anchor admin.
 - [S16](#s16), attack: The operator alone removes admin passkeys to reopen the bootstrap.
 - [S20](#s20), attack: The operator serves a forked key log.
+- [S60](#s60), failure: An honest entry that fails on the anchored log is anchored, and no log replays again.
 
-Drawn in: [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do).
+Drawn in: [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do), [The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck).
 
 The rules and options that close them, as the register names them, with every pair of modules that differ in one of them alone: the pairs planned to break a property of these scenarios, the controls planned to show no effect, and the pairs without a planned verdict:
 
@@ -659,19 +688,21 @@ The rules and options that close them, as the register names them, with every pa
 | [`Witness`](#rule-keylog-Witness) | design | `logAll` against `logAllNoWitness` | breaks without it: `operatorSeatsNoAdmin`, `acceptedLogDropsNothing`, `acceptedLogIsComplete` |
 | [`SignedPkRevoked`](#rule-keylog-SignedPkRevoked) | design | `logV200PinnedSignedRemovals` against `logV200Pinned` | breaks without it: `operatorAloneCannotEmptyAdmins` |
 | [`SignedPkRevoked`](#rule-keylog-SignedPkRevoked) | design | `logAll` against `logAllUnsignedPkRev` | no shown effect at these bounds: `logAllUnsignedPkRev` breaks nothing that `logAll` keeps; both recorded |
+| [`AnchorChecks`](#rule-keylog-AnchorChecks) | design | `logDecided` against `logDecidedUncheckedAnchoring` | breaks without it: `witnessedLogReplays` |
 
 Each property of these scenarios, in the modules that check it with the constants a scenario needs:
 
 | What it says | Property | Kind | Result |
 | --- | --- | --- | --- |
 | A log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. | [`operatorAloneSeatsNoAdmin`](#property-operatorAloneSeatsNoAdmin) | guarantee | breaks in `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logCombinedMinimalNoPinning`<br>holds in `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
-| An accepted log holds no credential the operator made beyond an insider's own entries. | [`operatorSeatsNoAdmin`](#property-operatorSeatsNoAdmin) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| An accepted log holds no credential the operator made beyond an insider's own entries. | [`operatorSeatsNoAdmin`](#property-operatorSeatsNoAdmin) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
 | Every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. | [`operatorAloneCannotEmptyAdmins`](#property-operatorAloneCannotEmptyAdmins) | guarantee | breaks in `logV200`, `logV200Pinned`<br>holds in `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
-| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | [`operatorRemovesNoAdmin`](#property-operatorRemovesNoAdmin) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| A verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. | [`pinnedVerifierRejectsFork`](#property-pinnedVerifierRejectsFork) | guarantee | breaks in `logV200`, `logCombinedMinimalNoPinning`, `logV200AllAttacks`<br>holds in `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly` |
+| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | [`operatorRemovesNoAdmin`](#property-operatorRemovesNoAdmin) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| A verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. | [`pinnedVerifierRejectsFork`](#property-pinnedVerifierRejectsFork) | guarantee | breaks in `logV200`, `logCombinedMinimalNoPinning`, `logV200AllAttacks`<br>holds in `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
 | A verifier that holds a head rejects a fork the operator serves. | `aForkIsDetected` | observation | reached in `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumK1NoAtCheck`, `logCombinedQuorumGenesisOnly`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logCombinedFullNoWitness`<br>never reached in `logCombinedMinimalNoPinning` |
-| The honest entries of a log a verifier accepts are the first entries of the honest log, in its order. | [`acceptedLogDropsNothing`](#property-acceptedLogDropsNothing) | guarantee | breaks in `logAllNoWitness`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| A log a verifier accepts holds every entry an honest party appended. | [`acceptedLogIsComplete`](#property-acceptedLogIsComplete) | guarantee | breaks in `logAllNoWitness`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| The honest entries of a log a verifier accepts are the first entries of the honest log, in its order. | [`acceptedLogDropsNothing`](#property-acceptedLogDropsNothing) | guarantee | breaks in `logAllNoWitness`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| A log a verifier accepts holds every entry an honest party appended. | [`acceptedLogIsComplete`](#property-acceptedLogIsComplete) | guarantee | breaks in `logAllNoWitness`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| WitnessedLogReplays (`Witness`): the anchored log replays, so the witness never holds a log that no verifier can accept again. | [`witnessedLogReplays`](#property-witnessedLogReplays) | guarantee | breaks in `logDecidedUncheckedAnchoring`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
 <!-- mves:end group-kl-fork -->
 
 <a id="kl-retired"></a>
@@ -751,11 +782,11 @@ Each property of these scenarios, in the modules that check it with the constant
 
 | What it says | Property | Kind | Result |
 | --- | --- | --- | --- |
-| No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. | [`removedAdminApprovesNothingNew`](#property-removedAdminApprovesNothingNew) | guarantee | breaks in `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignNoAtCheck`, `logCombinedQuorumK1NoAtCheck`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`<br>holds in `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logAll`, `logAllNoWitness`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logReplayPasskeyJtiOnly` |
+| No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. | [`removedAdminApprovesNothingNew`](#property-removedAdminApprovesNothingNew) | guarantee | breaks in `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignNoAtCheck`, `logCombinedQuorumK1NoAtCheck`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`<br>holds in `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logAll`, `logAllNoWitness`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
 | Every honest approval in an accepted log was made while its key was active in the honest log. | [`removalNotYetSeenIsWithheld`](#property-removalNotYetSeenIsWithheld) | limit | breaks in `logV200`, `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumGenesisOnly`, `logCombinedFullNoWitness`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`<br>holds in `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
-| No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed. | [`replacedPasskeyApprovesNothing`](#property-replacedPasskeyApprovesNothing) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | [`operatorRemovesNoAdmin`](#property-operatorRemovesNoAdmin) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat. | [`acceptedLogIsHonest`](#property-acceptedLogIsHonest) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed. | [`replacedPasskeyApprovesNothing`](#property-replacedPasskeyApprovesNothing) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | [`operatorRemovesNoAdmin`](#property-operatorRemovesNoAdmin) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat. | [`acceptedLogIsHonest`](#property-acceptedLogIsHonest) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
 <!-- mves:end group-kl-retired -->
 
 <a id="kl-quorum"></a>
@@ -823,6 +854,7 @@ The rules and options that close them, as the register names them, with every pa
 | Rule | Status | Pair (with, without) | Result |
 | --- | --- | --- | --- |
 | [`QuorumByPerson`](#rule-keylog-QuorumByPerson) | design | `logAll` against `logAllQuorumByPasskey` | breaks without it: `quorumCountsAdmins` |
+| [`QuorumByPerson`](#rule-keylog-QuorumByPerson) | design | `logDecided` against `logDecidedQuorumByPasskey` | planned to break `quorumCountsAdmins`; both recorded; `logDecidedQuorumByPasskey` breaks nothing that `logDecided` keeps |
 | [`PkRevNeedsQuorum`](#rule-keylog-PkRevNeedsQuorum) | design | `logAll` against `logAllPkRevBySingle` | breaks without it: `operatorRemovesNoAdmin` |
 | [`LoggedOnce`](#rule-keylog-LoggedOnce) | design | `logAll` against `logAllRelogInstructions` | breaks without it: `nothingIsLoggedTwice` |
 | [`LoggedOnce`](#rule-keylog-LoggedOnce) | design | `logReplayThreshold` against `logReplayThresholdJtiOnly` | breaks without it: `nothingIsLoggedTwice` |
@@ -835,15 +867,15 @@ Each property of these scenarios, in the modules that check it with the constant
 
 | What it says | Property | Kind | Result |
 | --- | --- | --- | --- |
-| An accepted log demotes or revokes an admin while another stays seated. | `anAdminIsRemoved` | observation | reached in `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumK1NoAtCheck`, `logCombinedQuorumGenesisOnly`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logCombinedFullNoWitness`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`, `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly` |
-| Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists. | [`quorumCountsAdmins`](#property-quorumCountsAdmins) | guarantee | breaks in `logAllQuorumByPasskey`<br>holds in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, where `aThresholdIsChanged` is reached<br>no evidence in `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logV200AllAttacks`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`: they do not check `aThresholdIsChanged` |
-| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | [`operatorRemovesNoAdmin`](#property-operatorRemovesNoAdmin) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| An accepted log demotes or revokes an admin while another stays seated. | `anAdminIsRemoved` | observation | reached in `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumK1NoAtCheck`, `logCombinedQuorumGenesisOnly`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logCombinedFullNoWitness`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`, `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
+| Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists. | [`quorumCountsAdmins`](#property-quorumCountsAdmins) | guarantee | breaks in `logAllQuorumByPasskey`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `aThresholdIsChanged` is reached<br>no evidence in `logDecided`: `aThresholdIsChanged` is never reached there<br>no evidence in `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logV200AllAttacks`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`: they do not check `aThresholdIsChanged` |
+| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | [`operatorRemovesNoAdmin`](#property-operatorRemovesNoAdmin) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
 | While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry. | [`unchangedQuorumKeepsLogHonest`](#property-unchangedQuorumKeepsLogHonest) | guarantee | breaks in `logAllTwoShares` |
-| No two entries of an accepted log carry the same signed content. | [`nothingIsLoggedTwice`](#property-nothingIsLoggedTwice) | guarantee | breaks in `logAllRelogInstructions`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey` |
+| No two entries of an accepted log carry the same signed content. | [`nothingIsLoggedTwice`](#property-nothingIsLoggedTwice) | guarantee | breaks in `logAllRelogInstructions`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
 | The admins raise m again after lowering it. | `theAdminsRaiseTheThresholdAgain` | observation | reached in `logReplayThreshold` |
 | A revoked admin is seated again. | `aRemovedAdminIsSeatedAgain` | observation | reached in `logReplayRemoval` |
 | A removed passkey is listed again. | `aRemovedPasskeyIsListedAgain` | observation | reached in `logReplayPasskey` |
-| No entry the operator made is accepted through a recovery share. | [`recoverySharesBelowQuorumSeatNobody`](#property-recoverySharesBelowQuorumSeatNobody) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllQuorumSecurityLayerOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| No entry the operator made is accepted through a recovery share. | [`recoverySharesBelowQuorumSeatNobody`](#property-recoverySharesBelowQuorumSeatNobody) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllQuorumSecurityLayerOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
 <!-- mves:end group-kl-quorum -->
 
 <a id="ch-forge"></a>
@@ -1329,8 +1361,8 @@ Each property of these scenarios, in the modules that check it with the constant
   - The authority check: a member credential of organisation `org` needs an admin whose organisation is `org`, or a
     trust anchor admin for an admin credential (§4.3 step 7). `_check_authority` and `checkAuthority` fail an O2
     admin's approval of an O1 member with `approver-wrong-organisation`. Within O1 the check passes.
-- **The design adds.** The design's m-of-n covers key log entries only. For S51, the candidate `TaQuorum = 2`: a
-  second trust anchor admin cosigns ([Q10](#q10)). S53 needs nothing new. An insider among O2's admins gets nothing
+- **The design adds.** The design's m-of-n covers key log entries only. For S51, the rule `TaQuorum`, decided in [Q10](#q10): m trust
+  anchor admins approve, two in the models. S53 needs nothing new. An insider among O2's admins gets nothing
   in O1 to verify.
 - **What is left.** S49: the harm stays inside the organisation, and removing the admin and what they approved
   undoes it. No rule closes it.
@@ -1358,7 +1390,7 @@ Each property of these scenarios, in the modules that check it with the constant
 Scenarios of this group, in `chain`:
 
 - [S49](#s49), attack, open: An organisation admin's passkey signs what the operator shows it.
-- [S51](#s51), attack, open: A trust anchor admin's passkey signs what the operator shows it.
+- [S51](#s51), attack: A trust anchor admin's passkey signs what the operator shows it.
 - [S53](#s53), attack: An admin of another organisation signs what the operator shows it: a member or an admin of O1.
 
 Drawn in: [One passkey that signs what the operator shows it](passkey-evidence-states.md#one-passkey-that-signs-what-the-operator-shows-it), [An insider among the trust anchor admins, with two approvals needed](passkey-evidence-states.md#an-insider-among-the-trust-anchor-admins-with-two-approvals-needed).
@@ -1367,7 +1399,7 @@ The rules and options that close them, as the register names them, with every pa
 
 | Rule | Status | Pair (with, without) | Result |
 | --- | --- | --- | --- |
-| [`TaQuorum`](#rule-chain-TaQuorum) | candidate | `chainInsiderTrustAnchorQuorumOneTickOneMove` against `chainInsiderTrustAnchorOneTickOneMove` | breaks without it: `trustAnchorInsiderApprovesNothingAlone` |
+| [`TaQuorum`](#rule-chain-TaQuorum) | design | `chainInsiderTrustAnchorQuorumOneTickOneMove` against `chainInsiderTrustAnchorOneTickOneMove` | breaks without it: `trustAnchorInsiderApprovesNothingAlone` |
 
 Each property of these scenarios, in the modules that check it with the constants a scenario needs:
 
@@ -1477,21 +1509,26 @@ a rule for it where no record shows one yet.
 | [S36](#s36) | A current admin's passkey signs what the operator shows it: misled by the approval screen or a batch, robbed, or disloyal | [m = 2 admins approve an entry of the security layer](#rule-keylog-Quorum) (`Quorum`)<br>[Seating, demoting and revoking a trust anchor admin needs m approvals](#rule-keylog-QuorumAdminChanges) (`QuorumAdminChanges`)<br>[A quorum counts admins, each once, whatever the number of their passkeys](#rule-keylog-QuorumByPerson) (`QuorumByPerson`)<br>[Removing another admin's passkey needs the approvals of a removal](#rule-keylog-PkRevNeedsQuorum) (`PkRevNeedsQuorum`)<br>[A `revocation` entry removes the admin the revoked credential was logged for, whichever credential they hold now](#rule-keylog-RevokeRemovesHolder) (`RevokeRemovesHolder`) | `unchangedQuorumKeepsLogHonest`, `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorChangesNoThreshold` |
 | [S37](#s37) | As many admins as m sign what the operator shows them | open: m admins are the quorum. Nothing in a log entry tells an approval the admins meant from one they were misled into. | none |
 | [S38](#s38) | The operator holds recovery shares | open: As many recovery shares as m in the operator's hands is beyond the assumption: m shares recover alone. One share is S58. | none |
-| [S39](#s39) | The admins lower m to the number of passkeys or recovery shares the operator can sign with | open: m is the quorum for recovery too. Admins who lower m lower what the operator needs. | none |
+| [S39](#s39) | The admins lower m to the number of passkeys or recovery shares the operator can sign with | [m is never below 2: no single admin and no single stolen passkey acts on the security layer](#rule-keylog-MinQuorum) (`MinQuorum`) | `loweredQuorumKeepsLogHonest` |
 | [S40](#s40) | The operator logs an entry again: a change of m, a revocation, a passkey removal | [Nothing signed is logged twice: a credential by its `jti`, an instruction by its `nonce`](#rule-keylog-LoggedOnce) (`LoggedOnce`) | `nothingIsLoggedTwice` |
-| [S41](#s41) | Fewer admins than m have a passkey left | open: Nothing but an admin's own entry can be approved: a change of their passkeys, or a renewal of their seat. The remaining admins keep their seats for as long as they renew them. Recovery opens only once every seat has lapsed, and it seats one admin, so with m of 2 or more the log stays below m (S55). With an insider among them the operator renews that seat in the log it serves (S54). | none |
+| [S41](#s41) | Fewer admins than m have a passkey left | [m recovery shareholders seat someone without an active passkey while fewer admins than m have one, not only once none has](#rule-keylog-RecoveryBelowQuorum) (`RecoveryBelowQuorum`) | `quorumCanBeRestored` |
 | [S43](#s43) | A passkey approves after it stopped speaking for its holder: removed, revoked, replaced, lapsed or offboarded | [Rule (b): a witnessed removal retires the removed credential](#rule-chain-WitnessedRemovals) (`WitnessedRemovals`)<br>[The witness's order, not the timestamps, decides whether a trust anchor admin signed before their removal](#rule-chain-WitnessOrder) (`WitnessOrder`)<br>[A witness logs every credential and every removal instruction in order, and cosigns the key log heads](#rule-chain-Witness) (`Witness`)<br>[Rule (a): a witnessed successor retires its predecessor](#rule-chain-SuccessorRetires) (`SuccessorRetires`)<br>[Rule (c): a witnessed removal of an organisation credential retires every approver credential of that organisation](#rule-chain-OrgRemovalRetires) (`OrgRemovalRetires`) | `approvalsSignedWithAuthority` |
 | [S44](#s44) | The operator logs a removal that nobody with the authority signed, to retire an honest credential | [Rules (b) and (c) count only a removal instruction that verifies](#rule-chain-RemovalMustVerify) (`RemovalMustVerify`) | `everyIssuerCheckedCredentialVerifies`, `removalsCountExactlyWhenAuthorised` |
 | [S48](#s48) | An admin of an offboarded organisation approves a new member | [Rule (c): a witnessed removal of an organisation credential retires every approver credential of that organisation](#rule-chain-OrgRemovalRetires) (`OrgRemovalRetires`) | `offboardedOrganisationApprovesNothingNew` |
 | [S49](#s49) | An organisation admin's passkey signs what the operator shows it | open: Within their own organisation the admin's passkey approves members and admins. The harm stays inside that organisation, and removing the admin and what they approved undoes it. | none |
 | [S50](#s50) | A member's passkey signs what the operator shows it: the revocation of a forged copy that names the member as its holder | [A revocation instruction needs an authorised signer and a target credential whose own chain verifies](#rule-chain-InstructionRules) (`InstructionRules`)<br>[Rules (b) and (c) count only a removal instruction that verifies](#rule-chain-RemovalMustVerify) (`RemovalMustVerify`): no pair shows this yet | `instructionNeedsAuthority` |
-| [S51](#s51) | A trust anchor admin's passkey signs what the operator shows it | open: With one approval, as in 2.0.0, one trust anchor insider onboards an organisation of the operator, which then issues members. Only the candidate TaQuorum closes it (Q10).<br>[Two trust anchor admins approve an organisation credential and an organisation admin's seat](#rule-chain-TaQuorum) (`TaQuorum`, a candidate, not in the design) | `trustAnchorInsiderApprovesNothingAlone` |
+| [S51](#s51) | A trust anchor admin's passkey signs what the operator shows it | [m trust anchor admins, two in the models, approve an organisation credential and an organisation admin's seat](#rule-chain-TaQuorum) (`TaQuorum`) | `trustAnchorInsiderApprovesNothingAlone` |
 | [S53](#s53) | An admin of another organisation signs what the operator shows it: a member or an admin of O1 | no rule constant of the models: its group says which check closes it | none |
-| [S54](#s54) | The operator renews an insider's seat: with the insider's passkey, and once the seat lists the operator's passkey, with that alone | open: An insider's own entry renews the seat as well as changing its passkeys. The operator keeps the seat alive in the log it serves for as long as it likes, and with n = m nothing removes it. In the honest log the seat lapses and the shareholders recover. A served log that holds the renewal and the recovery fails the chain check, and a verifier rejects it: the verifier fails closed.<br>[A credential that ends later than its holder's seat needs m approvals, the holder's own renewal included](#rule-keylog-RenewalNeedsQuorum) (`RenewalNeedsQuorum`, a candidate, not in the design) | `operatorRenewsNoSeat` |
-| [S55](#s55) | A recovery seats one admin, so with m of 2 or more fewer admins than m remain | open: A recovery entry is a credential entry and seats one admin. Below m only an admin's own entry passes, so m admins never return: seating, removing and changing m stay closed for good. The candidate RecoveryBelowQuorum opens recovery, for someone without an active passkey, while fewer admins than m remain (question 14).<br>[m recovery shareholders seat someone without an active passkey while fewer admins than m have one, not only once none has](#rule-keylog-RecoveryBelowQuorum) (`RecoveryBelowQuorum`, a candidate, not in the design) | `quorumCanBeRestored` |
+| [S54](#s54) | The operator renews an insider's seat: with the insider's passkey, and once the seat lists the operator's passkey, with that alone | [A credential that ends later than its holder's seat needs m approvals, the holder's own renewal included](#rule-keylog-RenewalNeedsQuorum) (`RenewalNeedsQuorum`) | `operatorRenewsNoSeat` |
+| [S55](#s55) | A recovery seats one admin, so with m of 2 or more fewer admins than m remain | [m recovery shareholders seat someone without an active passkey while fewer admins than m have one, not only once none has](#rule-keylog-RecoveryBelowQuorum) (`RecoveryBelowQuorum`) | `quorumCanBeRestored` |
 | [S56](#s56) | One approval screen or one batch misleads every approving admin at once | open: The operator renders the approval screen, and both verifiers accept a key log entry through a batch path. One misleading screen is a common cause for every admin who approves through it. m admins misled at once are m insiders (S37). The design assumes fewer than m admins are misled (questions 15 and 16). | none |
 | [S57](#s57) | A passkey that no longer speaks for its holder signs its own removal, and the operator logs it alone | [A passkey that approves its own `passkey_revoked` entry must be listed and active, like any approver](#rule-keylog-RemovalByActiveKey) (`RemovalByActiveKey`) | `acceptedLogIsHonest`, `operatorRemovesNoAdmin` |
 | [S58](#s58) | While no admin passkey is active, the operator holds one recovery share and counts it as one approval of a seat | [Seating, demoting and revoking a trust anchor admin needs m approvals](#rule-keylog-QuorumAdminChanges) (`QuorumAdminChanges`) | `recoverySharesBelowQuorumSeatNobody` |
+| [S59](#s59) | A recovery share is lost or leaks; m admins replace it, and the operator cannot replace the shares itself | [m admins replace the recovery shares, so a lost or leaked share does not stay in force](#rule-keylog-ShareRotation) (`ShareRotation`) | `sharesCanBeReplaced` |
+| [S60](#s60) | An honest entry that fails on the anchored log is anchored, and no log replays again | [The honest parties build on the anchored log, and no entry that fails on it counts](#rule-keylog-AnchorChecks) (`AnchorChecks`) | `witnessedLogReplays` |
+| [S61](#s61) | The admins raise m above the number of recovery shares, every seat lapses, and recovery is out of reach | [Recovery needs a threshold of its own, never above the number of recovery shares, not the m in force](#rule-keylog-RecoveryThreshold) (`RecoveryThreshold`) | `quorumCanBeRestored` |
+| [S62](#s62) | The operator locks an insider's seat to its own passkey while m admins are counted, so recovery stays shut and the honest admins are short of m until the seat lapses | [A credential that ends later than its holder's seat needs m approvals, the holder's own renewal included](#rule-keylog-RenewalNeedsQuorum) (`RenewalNeedsQuorum`) | `stallIsBounded` |
+| [S63](#s63) | An admin's passkey is removed or their seat lapses, the operator keeps the passkey, and a recovery or a new seat lists it again | [No honest entry lists a passkey again once it is no longer active](#rule-keylog-FreshPasskeys) (`FreshPasskeys`) | `honestEntriesListNoFormerKey` |
 <!-- mves:end resolved -->
 
 ## Limits the design admits
@@ -1499,6 +1536,11 @@ a rule for it where no record shows one yet.
 A limit is a weakness the design states and does not close. Each one below says what happens, what would close it,
 and which decision to take. The three limits of the design are properties checked to break in `logAll`
 (`LOG_LIMITS` in `plans.mts`): `loweredQuorumKeepsLogHonest`, `operatorRenewsNoSeat` and `quorumCanBeRestored`.
+The decided key log is meant to close all three ([Decisions taken](#decisions-taken)), and two more found while
+modelling it: an anchored log that no verifier can accept again (S60) and a raised m that strands recovery (S61). The
+family `logDecided` checks it, and each of its controls drops one rule: `MinQuorum`, `RenewalNeedsQuorum`,
+`RecoveryBelowQuorum`, `RecoveryThreshold`, `ShareRotation`, `AnchorChecks`, or `QuorumByPerson` for the
+operator's own share entry, or `FreshPasskeys`. The sections below say which rule closes which limit.
 
 ### What the design does not withstand
 
@@ -1537,9 +1579,9 @@ gives the operator is a seat (S54). As many insiders as m are the quorum (S37, S
   operator renews it with that passkey alone, for as long as it likes (S54).
 - **Why the other admins cannot remove the insider.** With two admins and m = 2, a removal of A1 carries A1's own
   approval, so A1's own passkey must still be listed. Once A1 is locked out, the other admins must give m approvals
-  without them. So with n = m the operator holds the locked-out seat for as long as it renews it. Whether more
-  admins than m can remove a locked-out insider is not checked, because no module has a third trust anchor admin
-  ([Q12](#q12)).
+  without them. So with n = m the operator holds the locked-out seat for as long as it renews it. With three
+  admins and m = 2 the other two are m. `logDecidedThreeAdmins` seats three founders and checks that they remove the
+  locked-out insider (`aLockedOutInsiderIsRemoved`, [Q12](#q12)).
 - **Why recovery does not help.** In the log the operator serves, recovery does not open while the seat is active
   there, because a recovery entry passes only while no admin passkey is active. The honest parties of the model act
   on the honest log, where the seat lapses, so the shareholders recover there. A served log that holds both the
@@ -1557,27 +1599,30 @@ gives the operator is a seat (S54). As many insiders as m are the quorum (S37, S
   (`anInsiderIsRemovedByTheQuorum`). A removal of the locked-out insider (`aLockedOutInsiderIsRemoved`) needs m
   lowered first, which does not fit in three entries, so `logAll` expects it never reached. The
   [chart][c-keylog-attacks] draws the shortest run to each observation reached and to each limit.
-- **What would close it.** The candidate `RenewalNeedsQuorum` ([Q9](#q9)): a credential that ends later than its
+- **What closes it.** The rule `RenewalNeedsQuorum`, decided in [Q9](#q9): a credential that ends later than its
   holder's seat needs m approvals, the holder's own renewal included. An admin's own change of passkeys keeps the
   seat's `exp` and still needs their approval alone. Module `logAllRenewalNeedsQuorum` differs from `logAll` in
   that constant alone, and `operatorRenewsNoSeat` is the property of the pair.
   - The operator can still lock A1 out with a change that keeps `exp`. A1's seat then lapses, and the recovery
     shareholders seat an admin (`recoveryFollowsALockout`). The operator may choose such a lockout in `logAll` too,
     so `logAll` declares the observation as well. It shows that recovery follows such a lockout, not what the
-    candidate adds. What the candidate adds is that the operator has no other choice.
+    rule adds. What the rule adds is that the operator has no other choice.
   - Honest renewal (S32) needs m admins together (`anAdminCredentialIsRenewed`). An admin can no longer renew their
     own seat alone.
   - Below m a single remaining admin can still rotate a passkey, add or remove a second passkey and remove an own
     passkey, each keeping `exp` (`anEntryIsLoggedBelowQuorum`). They cannot renew, so their seat lapses at its `exp`,
     recovery opens, and it seats one admin.
-  - The candidate closes the renewal only. m can still be lowered, and below m nothing honest seats another admin,
-    so the other two limits stay. With n = m nobody removes the locked-out insider.
+  - The rule alone closes the renewal only. m can still be lowered, and below m nothing honest seats another admin,
+    so the other two limits stay. With n = m nobody removes the locked-out insider. Their seat lapses instead, and
+    recovery below m repairs the log.
+  - In the decided key log `logDecided` against `logDecidedNoRenewalQuorum` is the pair, and `operatorRenewsNoSeat`
+    its property. The other two limits are closed by `MinQuorum` and `RecoveryBelowQuorum`, below.
   - The cost for honest admins: every renewal needs m of them at once. With n = m one absent admin lets every seat
     lapse in turn, and recovery by m shareholders becomes the normal way back, one admin at a time. A key change
     cannot extend a seat either, so an admin who replaces a lost passkey keeps the old `exp`.
 - **In the model.** `insidersOwnKeys` in `keylog.qnt` decides what counts as the insider's own entry, by the name of
   the passkey. `approvalOk` lets a recovery entry pass only while no admin passkey is active. `ownRenewal` and
-  `needed` decide what the candidate counts. The model's operator gives a credential `exp = iat + Validity`, so to
+  `needed` decide what the rule counts. The model's operator gives a credential `exp = iat + Validity`, so to
   keep `exp` it dates `iat` back. A real operator sets `exp` directly. That limits which passkey can approve the
   operator's key changes in `logAllRenewalNeedsQuorum`, not its renewals, and is not checked.
 
@@ -1601,20 +1646,24 @@ gives the operator is a seat (S54). As many insiders as m are the quorum (S37, S
   operator a quorum from the start, so no log there is above the compromise. So they are no evidence for the
   guarantees stated under that condition (from the constants). `unchangedQuorumKeepsLogHonest` drops the condition,
   and it is the property to read in those three modules.
-- **What would close it.** Nothing in a log entry. The decisions that narrow it are a recovery threshold of its own
-  ([Q11](#q11)), n above m ([Q12](#q12)), no batch path for key log entries ([Q15](#q15)) and a display the
-  operator does not control ([Q16](#q16)).
+- **What closes the lowered m.** The rule `MinQuorum`, decided in [Q26](#q26): the replay refuses a change of m below
+  2, so the admins cannot lower m to the one insider or the one recovery share the operator holds. `logDecided`
+  against `logDecidedNoQuorumFloor` is the pair, and `loweredQuorumKeepsLogHonest` its property. An operator that
+  holds two passkeys or two shares is beyond the assumption, as in `logAllTwoInsiders` and `logAllTwoShares`.
+- **What narrows m insiders.** Nothing in a log entry closes it. The decisions that narrow it are a recovery
+  threshold of its own ([Q11](#q11)), three admins with m = 2 in operation ([Q12](#q12)), no batch path for key log
+  entries ([Q15](#q15)) and approvals in a client the approver runs ([Q16](#q16)).
 
 <!-- mves:begin group-kl-insider -->
 Scenarios of this group, in `keylog`:
 
 - [S36](#s36), attack: A current admin's passkey signs what the operator shows it: misled by the approval screen or a batch, robbed, or disloyal.
 - [S37](#s37), attack, open: As many admins as m sign what the operator shows them.
-- [S39](#s39), attack, open: The admins lower m to the number of passkeys or recovery shares the operator can sign with.
-- [S54](#s54), attack, open: The operator renews an insider's seat: with the insider's passkey, and once the seat lists the operator's passkey, with that alone.
+- [S39](#s39), attack: The admins lower m to the number of passkeys or recovery shares the operator can sign with.
+- [S54](#s54), attack: The operator renews an insider's seat: with the insider's passkey, and once the seat lists the operator's passkey, with that alone.
 - [S56](#s56), attack, open: One approval screen or one batch misleads every approving admin at once.
 
-Drawn in: [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do), [An insider's seat, with m approvals needed for every renewal](passkey-evidence-states.md#an-insiders-seat-with-m-approvals-needed-for-every-renewal).
+Drawn in: [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do), [The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck), [An insider's seat, with m approvals needed for every renewal](passkey-evidence-states.md#an-insiders-seat-with-m-approvals-needed-for-every-renewal).
 
 The rules and options that close them, as the register names them, with every pair of modules that differ in one of them alone: the pairs planned to break a property of these scenarios, the controls planned to show no effect, and the pairs without a planned verdict:
 
@@ -1625,36 +1674,39 @@ The rules and options that close them, as the register names them, with every pa
 | [`QuorumAdminChanges`](#rule-keylog-QuorumAdminChanges) | design | `logCombinedQuorum` against `logCombinedQuorumGenesisOnly` | no shown effect at these bounds: `logCombinedQuorumGenesisOnly` breaks nothing that `logCombinedQuorum` keeps; both recorded |
 | [`QuorumAdminChanges`](#rule-keylog-QuorumAdminChanges) | design | `logAll` against `logAllQuorumSecurityLayerOnly` | breaks without it: `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorChangesNoThreshold`, `unchangedQuorumKeepsLogHonest` |
 | [`QuorumByPerson`](#rule-keylog-QuorumByPerson) | design | `logAll` against `logAllQuorumByPasskey` | breaks without it: `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorChangesNoThreshold`, `unchangedQuorumKeepsLogHonest` |
+| [`QuorumByPerson`](#rule-keylog-QuorumByPerson) | design | `logDecided` against `logDecidedQuorumByPasskey` | breaks without it: `acceptedLogIsHonest`, `acceptedStateIsHonest`, `unchangedQuorumKeepsLogHonest` |
 | [`PkRevNeedsQuorum`](#rule-keylog-PkRevNeedsQuorum) | design | `logAll` against `logAllPkRevBySingle` | breaks without it: `acceptedLogIsHonest`, `acceptedStateIsHonest`, `unchangedQuorumKeepsLogHonest` |
 | [`RevokeRemovesHolder`](#rule-keylog-RevokeRemovesHolder) | design | `logAll` against `logAllRevokeByJti` | breaks without it: `acceptedStateIsHonest` |
 | [`RevokeRemovesHolder`](#rule-keylog-RevokeRemovesHolder) | design | `logReplayRemovalJtiOnly` against `logReplayRemovalByJti` | no shown effect at these bounds: `logReplayRemovalByJti` breaks nothing that `logReplayRemovalJtiOnly` keeps; both recorded |
-| [`RenewalNeedsQuorum`](#rule-keylog-RenewalNeedsQuorum) | candidate | `logAllRenewalNeedsQuorum` against `logAll` | breaks without it: `operatorRenewsNoSeat` |
+| [`MinQuorum`](#rule-keylog-MinQuorum) | design | `logDecided` against `logDecidedNoQuorumFloor` | breaks without it: `loweredQuorumKeepsLogHonest` |
+| [`RenewalNeedsQuorum`](#rule-keylog-RenewalNeedsQuorum) | design | `logAllRenewalNeedsQuorum` against `logAll` | breaks without it: `operatorRenewsNoSeat` |
+| [`RenewalNeedsQuorum`](#rule-keylog-RenewalNeedsQuorum) | design | `logDecided` against `logDecidedNoRenewalQuorum` | breaks without it: `operatorRenewsNoSeat` |
 
 Each property of these scenarios, in the modules that check it with the constants a scenario needs:
 
 | What it says | Property | Kind | Result |
 | --- | --- | --- | --- |
-| Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat. | [`acceptedLogIsHonest`](#property-acceptedLogIsHonest) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| What a verifier derives from an accepted log is what the honest parties decided. | [`acceptedStateIsHonest`](#property-acceptedStateIsHonest) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRevokeByJti`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| An accepted log holds no change of m the operator made. | [`operatorChangesNoThreshold`](#property-operatorChangesNoThreshold) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllQuorumByPasskey`, `logAllQuorumSecurityLayerOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry. | [`unchangedQuorumKeepsLogHonest`](#property-unchangedQuorumKeepsLogHonest) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllTwoInsiders`, `logAllTwoShares`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
-| The operator changes the passkeys of an insider, the one thing an insider's passkey lets it do besides renewing the insider's seat. | `theOperatorChangesAnInsidersPasskeys` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
-| The operator ends up with the only passkey of an insider's seat. | `anInsiderIsLockedOut` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
-| The honest admins remove an insider whose passkeys the operator changed. | `anInsiderIsRemovedByTheQuorum` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
-| The honest admins remove an insider the operator locked out. | `aLockedOutInsiderIsRemoved` | observation | never reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
-| Every entry of an accepted log is honest whatever the admins did to m. | [`loweredQuorumKeepsLogHonest`](#property-loweredQuorumKeepsLogHonest) | limit | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`<br>holds in `logReplayThreshold`, `logReplayRemoval` |
-| No seat of an accepted log that ends later than its holder's seat before it was made by the operator. | [`operatorRenewsNoSeat`](#property-operatorRenewsNoSeat) | limit | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRecoveryBelowQuorum`<br>holds in `logAllRenewalNeedsQuorum`, where `anOperatorCredentialIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoShares`: they do not check `anOperatorCredentialIsAcceptedAboveTheCompromise` |
-| The operator renews a locked-out insider's seat with its own passkey alone. | `theOperatorRenewsALockedOutSeat` | observation | reached in `logAll`, `logAllRecoveryBelowQuorum`<br>never reached in `logAllRenewalNeedsQuorum` |
-| The locked-out seat lapses and the recovery shareholders seat an admin. | `recoveryFollowsALockout` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
-| The premise of `operatorRenewsNoSeat`. | `anOperatorCredentialIsAcceptedAboveTheCompromise` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
+| Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat. | [`acceptedLogIsHonest`](#property-acceptedLogIsHonest) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| What a verifier derives from an accepted log is what the honest parties decided. | [`acceptedStateIsHonest`](#property-acceptedStateIsHonest) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRevokeByJti`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| An accepted log holds no change of m the operator made. | [`operatorChangesNoThreshold`](#property-operatorChangesNoThreshold) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllQuorumByPasskey`, `logAllQuorumSecurityLayerOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry. | [`unchangedQuorumKeepsLogHonest`](#property-unchangedQuorumKeepsLogHonest) | guarantee | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllTwoInsiders`, `logAllTwoShares`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold` |
+| The operator changes the passkeys of an insider, the one thing an insider's passkey lets it do besides renewing the insider's seat. | `theOperatorChangesAnInsidersPasskeys` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| The operator ends up with the only passkey of an insider's seat. | `anInsiderIsLockedOut` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| The honest admins remove an insider whose passkeys the operator changed. | `anInsiderIsRemovedByTheQuorum` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| The honest admins remove an insider the operator locked out. | `aLockedOutInsiderIsRemoved` | observation | reached in `logDecidedThreeAdmins`, `logDecidedFourAdmins`<br>never reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided` |
+| Every entry of an accepted log is honest whatever the admins did to m. | [`loweredQuorumKeepsLogHonest`](#property-loweredQuorumKeepsLogHonest) | limit | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logDecidedNoQuorumFloor`, `logDecidedQuorumByPasskey`<br>holds in `logReplayThreshold`, `logReplayRemoval`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold` |
+| No seat of an accepted log that ends later than its holder's seat before it was made by the operator. | [`operatorRenewsNoSeat`](#property-operatorRenewsNoSeat) | limit | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRecoveryBelowQuorum`, `logDecidedNoRenewalQuorum`, `logDecidedQuorumByPasskey`<br>holds in `logAllRenewalNeedsQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `anOperatorCredentialIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoShares`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`: they do not check `anOperatorCredentialIsAcceptedAboveTheCompromise` |
+| The operator renews a locked-out insider's seat with its own passkey alone. | `theOperatorRenewsALockedOutSeat` | observation | reached in `logAll`, `logAllRecoveryBelowQuorum`<br>never reached in `logAllRenewalNeedsQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| The locked-out seat lapses and the recovery shareholders seat an admin. | `recoveryFollowsALockout` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| The premise of `operatorRenewsNoSeat`. | `anOperatorCredentialIsAcceptedAboveTheCompromise` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
 <!-- mves:end group-kl-insider -->
 
 <a id="kl-below-m"></a>
 
 ### Fewer admins than m, and after a recovery
 
-**Scenarios** S06, S13, S41, S55. **Charts:** [the key log against everything the operator can do][c-keylog-attacks]
-and [recovery while fewer admins than m remain][c-recovery-below-quorum].
+**Scenarios** S06, S13, S41, S55, S59, S61, S62, S63. **Charts:** [the key log against everything the operator can do][c-keylog-attacks],
+[recovery while fewer admins than m remain][c-recovery-below-quorum] and [the decided design][c-keylog-decided].
 
 - **What happens.**
   - Removals, an admin's removal of their own passkey, or expiry can leave fewer admins with a passkey than m (S41).
@@ -1683,19 +1735,58 @@ and [recovery while fewer admins than m remain][c-recovery-below-quorum].
   reached. Argued from the bounds: the earliest recovery is the second entry, at time 2, since a tick logs nothing.
   One more entry fits after it, and below m only an own entry passes. A second recovery after the recovered seat
   lapses needs a clock up to 4 or more.
-- **What would close it.** The candidate `RecoveryBelowQuorum` ([Q14](#q14)). It opens recovery while fewer admins
+- **What closes it.** The rule `RecoveryBelowQuorum`, decided in [Q14](#q14). It opens recovery while fewer admins
   than m have an active passkey at the entry's `iat` and at its log time, not only once none has, and only for
   someone who has no active passkey at either time. An entry that carries a recovery share then counts its recovery
   shares alone. It needs no new entry shape and no new state. The replay already knows which admins are active and
   the m in force. Module `logAllRecoveryBelowQuorum` differs from `logAll` in that constant alone.
-  - `quorumCanBeRestored` is the property of the pair. The candidate makes it hold by its rule, and
+  - `quorumCanBeRestored` is the property of the pair. The rule makes it hold, and
     `theQuorumIsRestoredAfterARecovery` is its path to a quorum again ([chart][c-recovery-below-quorum]).
-  - `belowQuorumApprovesOnlyOwnChanges` states the design without the candidate, so it is not a guarantee there: a
-    recovery logged below m is not an own entry. `logAllRecoveryBelowQuorum` expects it to break.
-  - The other two limits are not the candidate's to close.
+  - `belowQuorumApprovesOnlyOwnChanges` admits a recovery entry below m besides the admins' own entries, so it holds
+    with the rule and without it.
+  - The other two limits are not this rule's to close.
+  - In the decided key log `logDecided` against `logDecidedRecoveryWhileEmpty` is the pair, and `quorumCanBeRestored`
+    its property.
+- **A raised m that strands recovery (S61).** A recovery needs the m in force. With three admins the admins may
+  raise m to 3, and with two recovery shares a recovery then needs three of two. A replacement of the shares that
+  keeps two is refused too, since it names fewer than m. Once every seat lapses, nothing brings m admins back. The rule `RecoveryThreshold`, decided in [Q11](#q11), gives recovery a threshold of its own,
+  set by the first entry and by a `recovery_shares` entry, between 2 and the number of shares named. A change of m
+  leaves it as it is. `logDecidedThreeAdmins` against `logDecidedThreeAdminsSharedThreshold` is the pair, and
+  `quorumCanBeRestored` its property. `aRecoveryFollowsARaiseAboveTheShares` observes a recovery after such a raise.
+- **What "never stuck" checks in the decided key log.** `quorumCanBeRestored` and `sharesCanBeReplaced` are judged on
+  the log the honest parties build on, the anchored log, with only the passkeys and shares honest people hold. Each
+  says that one entry would pass the chain check now, not that the log has room for it. Every admin who can act
+  approves an honest entry, so with three admins and m = 3 an entry carries three approvals, and m admins lower m
+  back to 2.
+- **The one stall left.** When the operator has replaced an insider's passkey with its own through the insider's
+  own entry, the replay still counts that seat as active. Recovery stays shut, and the honest admins are short of m
+  (`theKeyLogStalls`). `stallIsBounded` checks that the locked-out seat ends no later than the latest seat the honest
+  parties gave its holder. Nobody renews it without m approvals (`operatorRenewsNoSeat`), so it lapses, and then
+  recovery opens. An admin whose first passkey was removed and who holds a second also counts as locked out, until
+  an entry of their own replaces the first; `theKeyLogStalls` observes only the stall in which the operator holds
+  the seat.
+- **A passkey that comes back (S63).** The model lets the operator keep every passkey that leaves the honest set:
+  removed, replaced, or on a seat that lapsed. It takes such a passkey away again when an honest entry lists it
+  again, as if listing it made it honest. A recovery that lists the admin's old passkey would hand a thief that
+  passkey back, and so would a new seat after a removal or a renewed second passkey. The rule `FreshPasskeys`
+  closes all of these: a seat lists the holder's passkey only while it is active, and anyone else registers a new
+  one. `honestEntriesListNoFormerKey` checks that no honest entry lists a passkey again once it is no longer
+  active, so in the decided modules the operator keeps every passkey that leaves. `logDecided` against
+  `logDecidedRelistsPasskeys` is the pair. An honest admin acts only with a passkey that both the anchored log and
+  their own record list as active, so a passkey the operator lists again stays the operator's. The stall and
+  restore properties count an admin only while they can act. An admin whose first passkey was removed approves
+  nothing until their second passkey replaces it, which it does in one entry of their own.
+- **A colluding admin.** An admin who colludes with the operator locks out every seat the shareholders recover for
+  them. Each recovery buys one more stall, each bounded by `stallIsBounded`. The way out is to seat someone else,
+  which the model's fixed set of people does not show.
+- **Shares that wear away (S59).** Recovery counts the shares in force. Without a way to replace them, the genesis
+  shares stay for good: a lost share leaves recovery one share fewer, and a leaked one keeps counting. The rule
+  `ShareRotation`, decided in [Q27](#q27), lets m admins name new shares in a `recovery_shares` entry.
+  `logDecided` against `logDecidedFixedShares` is the pair, and `sharesCanBeReplaced` its property.
+  `operatorChangesNoShares` says that the operator's own share entry is never accepted above the compromise.
 - **The trade-off of `RecoveryBelowQuorum`.** Counted together, one insider's passkey and one recovery share would
   fill a quorum of 2 below m. The design never mixes them, because a share passes only while no admin passkey is
-  active. So the candidate counts shares alone, and the operator still needs m shares of its own. An operator that
+  active. So the rule counts shares alone, and the operator still needs m shares of its own. An operator that
   holds fewer than m shares, as in `logAll`, gains nothing it can do alone. Recovery is open for longer, though:
   whenever fewer than m admins remain, not only once none does. An operator with m shares would seat itself earlier,
   but that case is already beyond the assumption (`logAllTwoShares`). For the admins it changes who decides. The
@@ -1707,17 +1798,21 @@ and [recovery while fewer admins than m remain][c-recovery-below-quorum].
   without an active passkey, and the operator's single share passes alone only once m is 1, when no admin is active
   anyway. A shareholder misled by the approval screen matters for longer too.
 - **In the model.** `recover`, `approvalOk` and `emptyAt` in `keylog.qnt`. `recoveryOpen` decides for whom the
-  candidate opens recovery.
+  rule opens recovery.
 
 <!-- mves:begin group-kl-below-m -->
 Scenarios of this group, in `keylog`:
 
 - [S06](#s06), honest: Recovery after every admin key is gone, by m of n recovery shareholders.
 - [S13](#s13), failure: Every trust anchor admin credential lapses (person loss, expiry).
-- [S41](#s41), failure, open: Fewer admins than m have a passkey left.
-- [S55](#s55), failure, open: A recovery seats one admin, so with m of 2 or more fewer admins than m remain.
+- [S41](#s41), failure: Fewer admins than m have a passkey left.
+- [S55](#s55), failure: A recovery seats one admin, so with m of 2 or more fewer admins than m remain.
+- [S59](#s59), failure: A recovery share is lost or leaks; m admins replace it, and the operator cannot replace the shares itself.
+- [S61](#s61), failure: The admins raise m above the number of recovery shares, every seat lapses, and recovery is out of reach.
+- [S62](#s62), attack: The operator locks an insider's seat to its own passkey while m admins are counted, so recovery stays shut and the honest admins are short of m until the seat lapses.
+- [S63](#s63), attack: An admin's passkey is removed or their seat lapses, the operator keeps the passkey, and a recovery or a new seat lists it again.
 
-Drawn in: [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do), [Recovery while fewer admins than m remain](passkey-evidence-states.md#recovery-while-fewer-admins-than-m-remain).
+Drawn in: [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do), [The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck), [Recovery while fewer admins than m remain](passkey-evidence-states.md#recovery-while-fewer-admins-than-m-remain).
 
 The rules and options that close them, as the register names them, with every pair of modules that differ in one of them alone: the pairs planned to break a property of these scenarios, the controls planned to show no effect, and the pairs without a planned verdict:
 
@@ -1726,23 +1821,36 @@ The rules and options that close them, as the register names them, with every pa
 | [`Bootstrap`](#rule-keylog-Bootstrap) | design | `logDesignRecovery` against `logDesignGenesisOnly` | planned to reach `recoveryAfterAllAdminsLost` only with it; both recorded; `logDesignGenesisOnly` breaks nothing that `logDesignRecovery` keeps |
 | [`Bootstrap`](#rule-keylog-Bootstrap) | design | `logDesignNoAtCheck` against `logV200PinnedSignedRemovals` | not for these scenarios (other properties, or constants they do not need): breaks `operatorAloneSeatsNoAdmin` |
 | [`Bootstrap`](#rule-keylog-Bootstrap) | design | `logAll` against `logAllBootstrapWhileEmpty` | not for these scenarios (other properties, or constants they do not need): breaks `acceptedLogIsHonest`, `acceptedStateIsHonest`, `operatorSeatsNoAdmin`, `operatorRemovesNoAdmin`, `removedAdminApprovesNothingNew`, `unchangedQuorumKeepsLogHonest` |
-| [`RecoveryBelowQuorum`](#rule-keylog-RecoveryBelowQuorum) | candidate | `logAllRecoveryBelowQuorum` against `logAll` | breaks without it: `quorumCanBeRestored` |
+| [`RecoveryBelowQuorum`](#rule-keylog-RecoveryBelowQuorum) | design | `logAllRecoveryBelowQuorum` against `logAll` | breaks without it: `quorumCanBeRestored` |
+| [`RecoveryBelowQuorum`](#rule-keylog-RecoveryBelowQuorum) | design | `logDecided` against `logDecidedRecoveryWhileEmpty` | breaks without it: `quorumCanBeRestored` |
+| [`ShareRotation`](#rule-keylog-ShareRotation) | design | `logDecided` against `logDecidedFixedShares` | breaks without it: `sharesCanBeReplaced` |
+| [`RecoveryThreshold`](#rule-keylog-RecoveryThreshold) | design | `logDecidedThreeAdmins` against `logDecidedThreeAdminsSharedThreshold` | breaks without it: `quorumCanBeRestored` |
+| [`RenewalNeedsQuorum`](#rule-keylog-RenewalNeedsQuorum) | design | `logAllRenewalNeedsQuorum` against `logAll` | not for these scenarios (other properties, or constants they do not need): breaks `operatorRenewsNoSeat` |
+| [`RenewalNeedsQuorum`](#rule-keylog-RenewalNeedsQuorum) | design | `logDecided` against `logDecidedNoRenewalQuorum` | breaks without it: `stallIsBounded` |
+| [`FreshPasskeys`](#rule-keylog-FreshPasskeys) | design | `logDecided` against `logDecidedRelistsPasskeys` | breaks without it: `honestEntriesListNoFormerKey` |
 
 Each property of these scenarios, in the modules that check it with the constants a scenario needs:
 
 | What it says | Property | Kind | Result |
 | --- | --- | --- | --- |
 | After every admin key is gone, a recovery key seats a new admin. | `recoveryAfterAllAdminsLost` | observation | reached in `logDesignRecovery`<br>never reached in `logDesignGenesisOnly` |
-| After every admin key is gone, `Quorum` recovery shareholders seat a new admin. | `recoveryByShareholders` | observation | reached in `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumK1NoAtCheck`, `logCombinedQuorumGenesisOnly`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logCombinedFullNoWitness`, `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
+| After every admin key is gone, `Quorum` recovery shareholders seat a new admin. | `recoveryByShareholders` | observation | reached in `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumK1NoAtCheck`, `logCombinedQuorumGenesisOnly`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logCombinedFullNoWitness`, `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
 | Once every admin key is gone, nobody is ever seated again. | [`noRecoveryAfterAllAdminsLost`](#property-noRecoveryAfterAllAdminsLost) | guarantee | holds in `logDesignGenesisOnly`, where `everyAdminPasskeyIsGone` is reached |
 | The premise of `noRecoveryAfterAllAdminsLost`: an accepted log in which no admin passkey is active. | `everyAdminPasskeyIsGone` | observation | reached in `logDesignGenesisOnly` |
-| Fewer admins than m remain. | `fewerAdminsThanTheQuorumRemain` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
-| An entry is logged while fewer admins than m remain. | `anEntryIsLoggedBelowQuorum` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
-| An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey. | [`belowQuorumApprovesOnlyOwnChanges`](#property-belowQuorumApprovesOnlyOwnChanges) | guarantee | breaks in `logAllNoAtCheck`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRecoveryBelowQuorum`<br>holds in `logAll`, `logAllRenewalNeedsQuorum`, where `anEntryIsLoggedBelowQuorum` is reached<br>no evidence in `logAllNoWitness`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logReplayThreshold`, `logReplayThresholdJtiOnly`: they do not check `anEntryIsLoggedBelowQuorum` |
-| While fewer admins than m have an active passkey in the honest log, the honest parties together can get a seat accepted for someone who has none. | [`quorumCanBeRestored`](#property-quorumCanBeRestored) | limit | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`<br>holds in `logAllRecoveryBelowQuorum`, where `theHonestLogFallsBelowTheQuorum` is reached<br>no evidence in `logAllQuorumSecurityLayerOnly`: they do not check `theHonestLogFallsBelowTheQuorum` |
-| A recovery leaves fewer admins than m. | `aRecoveryLeavesTheLogBelowQuorum` | observation | reached in `logAll`, `logAllRecoveryBelowQuorum` |
-| M admins are active again after a recovery. | `theQuorumIsRestoredAfterARecovery` | observation | reached in `logAllRecoveryBelowQuorum`<br>never reached in `logAll` |
-| The premise of `quorumCanBeRestored`. | `theHonestLogFallsBelowTheQuorum` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` |
+| Fewer admins than m remain. | `fewerAdminsThanTheQuorumRemain` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| An entry is logged while fewer admins than m remain. | `anEntryIsLoggedBelowQuorum` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it, or a recovery. | [`belowQuorumApprovesOnlyOwnChanges`](#property-belowQuorumApprovesOnlyOwnChanges) | guarantee | breaks in `logAllNoAtCheck`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`<br>holds in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `anEntryIsLoggedBelowQuorum` is reached<br>no evidence in `logAllNoWitness`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`: they do not check `anEntryIsLoggedBelowQuorum` |
+| While fewer admins than m have an active passkey in the log the honest parties build on, the honest parties together can get a seat accepted for someone who has none. | [`quorumCanBeRestored`](#property-quorumCanBeRestored) | limit | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logDecidedRecoveryWhileEmpty`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`<br>holds in `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `theHonestLogFallsBelowTheQuorum` is reached<br>no evidence in `logAllQuorumSecurityLayerOnly`, `logDecidedNoRenewalQuorum`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`: they do not check `theHonestLogFallsBelowTheQuorum` |
+| A recovery leaves fewer admins than m. | `aRecoveryLeavesTheLogBelowQuorum` | observation | reached in `logAll`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| M admins are active again after a recovery. | `theQuorumIsRestoredAfterARecovery` | observation | reached in `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`<br>never reached in `logAll` |
+| The premise of `quorumCanBeRestored`. | `theHonestLogFallsBelowTheQuorum` | observation | reached in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| While at least m admins can approve with a passkey active in the log the honest parties build on (`heldByHonest`: with `FreshPasskeys` only the admins who can act), they can get a change of the recovery shares accepted that keeps as many shares as recovery needs, so a lost or leaked share does not stay in force. | [`sharesCanBeReplaced`](#property-sharesCanBeReplaced) | guarantee | breaks in `logDecidedFixedShares`, `logDecidedThreeAdminsSharedThreshold`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey` |
+| An accepted log holds no change of the recovery shares the operator made. | [`operatorChangesNoShares`](#property-operatorChangesNoShares) | guarantee | breaks in `logDecidedQuorumByPasskey`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached |
+| M admins replace a lost or leaked recovery share. | `aRecoveryShareIsReplaced` | observation | reached in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| After m is raised above the number of recovery shares, the shareholders still seat an admin. | `aRecoveryFollowsARaiseAboveTheShares` | observation | reached in `logDecidedThreeAdmins` |
+| While the key log is stalled, every admin locked out has a seat that ends no later than the latest seat the honest parties gave them. | [`stallIsBounded`](#property-stallIsBounded) | guarantee | breaks in `logDecidedNoRenewalQuorum`, `logDecidedNoQuorumFloor`, `logDecidedQuorumByPasskey`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `theKeyLogStalls` is reached<br>no evidence in `logDecidedRecoveryWhileEmpty`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`: they do not check `theKeyLogStalls` |
+| The key log stalls because the operator holds a seat: the replay counts m admins, but an admin who cannot act has a seat that lists the operator's passkey. | `theKeyLogStalls` | observation | reached in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins` |
+| An honest entry lists a passkey only if no earlier honest entry lists it or it is still active then. | [`honestEntriesListNoFormerKey`](#property-honestEntriesListNoFormerKey) | definitional | breaks in `logDecidedRelistsPasskeys`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
 <!-- mves:end group-kl-below-m -->
 
 ### Limits that follow from the assumptions
@@ -1759,11 +1867,24 @@ Each property of these scenarios, in the modules that check it with the constant
 
 ### What the models leave out
 
+- **A failing entry the operator anchors.** The model's operator anchors only a log that replays, so the replay's
+  skip of a failing anchored entry, which keeps junk from stopping the log, is argued, not modelled ([Q7](#q7)). The
+  never-stuck properties judge one entry against an anchored log that replays. A model of the skip needs a witness
+  that cosigns any consistent extension, as a C2SP tlog-witness does, and a replay that skips.
 - **Organisation key logs with signed removals.** `OrgLogs` is on only in modules without signed removals and
   without insiders.
 - **The CRSet together with signed removals or insiders.** No such module has `Crset = true`.
 - **Two insiders in the chain at once.**
-- **More trust anchor admins than m.** No module has a third trust anchor admin ([Q12](#q12)).
+- **Five trust anchor admins or more.** The decided design is checked with two, three and four admins
+  (`logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`). `logDecidedThreeAdminsSharedThreshold` has three,
+  `logReplayPasskey` and `logReplayPasskeyJtiOnly` one, the other key log modules two ([Q12](#q12)).
+- **A new second passkey after a removal.** Each person has one second passkey in the models. Once it is removed,
+  `FreshPasskeys` refuses it again, and the models have no other. The spec allows a new one.
+- **An entry with a failing approval beside passing ones.** The chain check of the models ignores an evidence
+  object that fails. With five entries an own entry can carry, beside its passing approval, one by a removed
+  second passkey, and `removedAdminApprovesNothingNew`, which looks at every approval an entry carries, flags it.
+  No module of five entries runs the decided design. The spec change [every evidence object passes](#spec-every-evidence-passes)
+  refuses such an entry.
 - **Signing key rotation.** The models take DID documents as given. The [signing keys](#signing-keys) group rests on
   the verifier tests.
 - **The witness statement as data**, its place in a credential and the party that gives it ([Q6](#q6),
@@ -1779,14 +1900,15 @@ Each property of these scenarios, in the modules that check it with the constant
     spec and in the test vectors (`tests/fixtures/evidence/evidence-vectors.json`).
   - The LinkML class `CRSetEntry` has no `id` and names its entry by `statusIndex` ([Q17](#q17)).
 
-## Decisions to take
+## Decisions
 
-The models do not answer these questions. Each one says what to decide, the options and their consequences, then a
-recommendation of this analysis under its own heading. The decision is yours. A recommendation gives its basis: the
-modules it rests on, and what is argued and not modelled. A basis names modules and properties and claims no
-verdict. Whether a run has recorded one is in the [evidence tables](#evidence-tables), and a pair for which
-`plans.mts` states no expected verdict is marked so. A recommendation also gives its cost. The order to read them
-in is under [Decisions that wait](#decisions-that-wait). The IDs are stable: `scenarios.mts` cites them, and a new question gets the next free ID.
+The models do not answer these questions. They were decided on 2026-12-15, under the rule given in [Decisions
+taken](#decisions-taken). Each question keeps, for the record, what was to be decided and the options with their
+consequences. The decision follows under its own heading. A decision gives its basis: the modules it rests on, and
+what is argued and not modelled. A basis names modules and properties and claims no verdict. Whether a run has
+recorded one is in the [evidence tables](#evidence-tables), and a pair for which `plans.mts` states no expected
+verdict is marked so. A decision also gives its cost. Where it differs from the recommendation this analysis made
+before, it says why. The IDs are stable: `scenarios.mts` cites them, and a new question gets the next free ID.
 
 Q18 to Q23 are of one kind. Each reverses a decision written down before, in the 2.0.0 spec, in a commit or on this
 page as committed in cf34e9c. Each says what was decided and where it is written, what the design proposes, why, and
@@ -1813,17 +1935,19 @@ the evidence.
   - *A verifiable map from approver credential to its retirement position*, cosigned by the witness, with
     non-inclusion proofs. It needs a new data structure and proof format, which the witness must also serve.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-The per-organisation witnessed log of issue #20. First check what it publishes beyond what §4.1 already exposes,
-and decide where member endorsements go.
+A retirement index in the anchoring contract of the witness ([Q7](#q7)). It maps the digest of an approver credential
+to the position of its successor or removal, so a verifier shows absence by reading the contract state. The decision
+differs from the recommendation of this analysis, the per-organisation log of issue #20. With the index, absence
+needs no scan of the whole log, and no organisation needs a log of its own.
 
 - **Basis.** For rules (a) and (b) given a complete log, `chainCombinedRules` and its controls, named under
-  [A retired passkey approves](#ch-retired) and [A removed or revoked credential still approves](#ch-removed). That a
-  per-organisation log gives the same absence is argued, not modelled: `OrgLogs` is modelled only as an option, for
-  a current verifier, without signed removals (`chainCombinedOrgLogs`).
-- **Cost.** A new log per organisation, served by the operator and witnessed. A new fetch per organisation in a
-  chain. A new entry shape for member successors and removals.
+  [A retired passkey approves](#ch-retired) and [A removed or revoked credential still approves](#ch-removed). That
+  the index gives the same absence is argued, not modelled.
+- **Cost.** Every anchored successor and removal of an approver credential writes to the index, which costs gas. A
+  verifier reads the index once per approver credential in a chain. The digests in the index are public, like
+  everything on the chain.
 
 <a id="q2"></a>
 
@@ -1838,7 +1962,7 @@ and decide where member endorsements go.
     late approval early, so the window reopens them for its length.
   - *A witness receipt before signing* ([Q6](#q6)). The approval's position is then fixed when it is made.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 Fail closed.
 
@@ -1860,7 +1984,7 @@ Fail closed.
   - *Leave it to the issuer's policy, as 2.0.0 does.* A lost or stolen old credential keeps approving until someone
     revokes it.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 A re-seat MUST carry the removal of the old approver credential.
 
@@ -1884,10 +2008,13 @@ A re-seat MUST carry the removal of the old approver credential.
     the delay.
   - *A successor needs two passkeys of the holder.* That breaks the replacement of a lost passkey through the second
     one (S10).
+  - *Pre-rotation, in which the holder's second passkey outranks the first.* A successor that the second passkey
+    approves would then win over an earlier one that only the first approved. The option is deferred, and it is
+    argued only.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-Accept it, with the re-seat of Q3 as the remedy, and say so in §1.
+Accept it, with the re-seat of Q3 as the remedy, and say so in §1. Pre-rotation is deferred.
 
 - **Basis.** Argued, not modelled.
 - **Cost.** A takeover lasts until a trust anchor admin re-seats the holder.
@@ -1904,12 +2031,15 @@ Accept it, with the re-seat of Q3 as the remedy, and say so in §1.
     needs a write interface for authors.
   - *Only the operator writes to the witness, as the model assumes.* The assumption stays, and so does the failure.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-Decide it together with [Q7](#q7). Authors submit to the witness directly and check inclusion.
+Authors submit removals and successors to the witness themselves, and check that they were logged. With the Base
+chain as the witness ([Q7](#q7)), anyone can submit a transaction, and inclusion through Ethereum is forced when the
+sequencer censors one.
 
 - **Basis.** Argued, not modelled: the model has no move that drops an honest write.
-- **Cost.** A new duty for the witness party, and an inclusion check in every client that signs a removal.
+- **Cost.** Every client that signs a removal or a successor submits it, pays its gas and checks its inclusion. The
+  fallback to inclusion through Ethereum takes hours (not checked).
 
 <a id="q6"></a>
 
@@ -1928,12 +2058,14 @@ Decide it together with [Q7](#q7). Authors submit to the witness directly and ch
   - *The verifier fetches statements from the witness by digest.* A network fetch per level, which tells the witness
     which credentials are verified.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-A receipt over the payload digest, obtained before signing and placed in `evidence`.
+The anchoring position of the payload digest on the witness chain ([Q7](#q7)), obtained before signing and placed in
+`evidence`.
 
-- **Basis.** Not modelled: the model takes the statement as given.
-- **Cost.** A breaking change to §4.1 and both verifiers, a new evidence object type, and a call to the witness
+- **Basis.** Not modelled: the model takes the statement as given. That the position also fixes the key log head,
+  as the last head anchored before it, is argued, not modelled.
+- **Cost.** A breaking change to §4.1 and both verifiers, a new evidence object type, and an anchoring of the digest
   before every signature.
 
 <a id="q7"></a>
@@ -1957,13 +2089,26 @@ A receipt over the payload digest, obtained before signing and placed in `eviden
     fallback to inclusion through Ethereum takes hours (not checked). Not modelled: the model's witness is an abstract
     sequencer.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-An independent log that receives every write.
+The Base chain, through an append-only anchoring contract that orders what anyone submits. Key log entries go on the
+chain in full, so every verifier replays them without the operator. The replay takes them in the contract's order and
+skips an entry that fails the chain check, so no anchored entry stops the log from replaying, whether an honest
+mistake or junk (`AnchorChecks`, S60). The credential log puts only digests on the chain, because a verifier there
+checks the presence of a digest it already holds ([Q1](#q1), [Q6](#q6)). With digests only, a key log entry that
+nobody can produce could be neither replayed nor skipped, and the log would be stuck. The decision differs from the recommendation of this analysis, an
+independent log that receives every write. Base already holds the `did:ethr` identifiers of ADR-005, and anyone can
+submit to it, so an author reaches the witness without the operator ([Q5](#q5)).
 
-- **Basis.** The model's witness is such a sequencer. That the other two miss the assumption is argued, not
-  modelled.
-- **Cost.** A new party that runs a log, and an availability dependency for every issuance and removal.
+- **Basis.** The model's witness is an abstract sequencer that receives every write and holds no entry that fails
+  the chain check. With `AnchorChecks` the honest parties build on the anchored log and anchor only entries that pass
+  on it: `witnessedLogReplays`, `logDecided` against `logDecidedUncheckedAnchoring`. That the replay's skip plays the
+  same part for an entry the operator anchors, and that the RFC 3161 authority and the tlog-witness miss the
+  assumption, is argued, not modelled.
+- **Cost.** Every verifier needs access to the chain. A verifier that resolves `did:ethr` already has it, and one
+  that knows only the `did:web` parties of §2 does not today. Gas for every anchoring, and calldata for every key log
+  entry, which is rare. The key log entries and the credential digests are public for good (§2). Base has a single sequencer, and its fallback to inclusion through Ethereum takes hours (not
+  checked).
 
 <a id="q8"></a>
 
@@ -1977,7 +2122,7 @@ An independent log that receives every write.
   - *Two more fields in `haven:RevokeCredential`.* One type, and the target check must also check the new fields
     against the target.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 A separate instruction type for offboarding that names the organisation DID.
 
@@ -1991,7 +2136,7 @@ A separate instruction type for offboarding that names the organisation DID.
 #### Q10. m-of-n for trust anchor approvals?
 
 - **Decide** whether an organisation credential and an organisation admin's seat need two trust anchor admins. One
-  trust anchor admin onboards an organisation and seats its admins alone (S51). The candidate `TaQuorum = 2` puts a
+  trust anchor admin onboards an organisation and seats its admins alone (S51). The rule `TaQuorum = 2` puts a
   second trust anchor admin's evidence object on both, so `evidence` holds two objects there (§4.1). In the model the
   co-signer G0 is never removed, and `cosigned` checks G0 with `logActive`. Whether a removed co-signer still counts,
   and by which order, is open too.
@@ -2000,15 +2145,17 @@ A separate instruction type for offboarding that names the organisation DID.
   - *One approval, as in 2.0.0.* One trust anchor insider onboards an organisation of the operator, which then
     issues members.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-`TaQuorum = 2`. Onboarding is rare, and a rogue organisation issues members.
+Onboarding an organisation and seating its admin need m trust anchor admins, the m of the key log. Onboarding is
+rare, and a rogue organisation issues members. The models set `TaQuorum = 2`. The recommendation of this analysis
+fixed the number at two. The decision takes the m of the key log, which the rule of the decisions keeps at 2 or more.
 
 - **Basis.** `trustAnchorInsiderApprovesNothingAlone`, `chainInsiderTrustAnchorQuorumOneTickOneMove` against
   `chainInsiderTrustAnchorOneTickOneMove`: one tick and one operator move, because `chainInsiderTrustAnchorQuorum`
   and `chainInsiderTrustAnchor` do not finish at their own bounds within the run limit. That onboarding is rare and
-  that a rogue organisation issues members is argued. The removal of a co-signer is not modelled.
-- **Cost.** A breaking change to §4.1 for these two credentials, two approvals per onboarding, and a module for the
+  that a rogue organisation issues members is argued. An m above 2 and the removal of a co-signer are not modelled.
+- **Cost.** A breaking change to §4.1 for these two credentials, m approvals per onboarding, and a module for the
   removal of a co-signer.
 
 <a id="q19"></a>
@@ -2029,7 +2176,7 @@ A separate instruction type for offboarding that names the organisation DID.
   - *Keep the path, and retire such a credential when the key log removes its holder.* The verifier must link the
     key log's `sub` to the approver credential.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 Step 5.1 only.
 
@@ -2076,7 +2223,7 @@ Step 5.1 only.
   - *The CRSet check as an option.* The operator decides when a snapshot is published, so the CRSet does not retire
     a passkey on time ([A retired passkey approves in the evidence chain](#ch-retired)).
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 Rules (a) and (b), with the witness.
 
@@ -2113,9 +2260,9 @@ Rules (a) and (b), with the witness.
   property `approvalsSignedWithAuthority` already says that a passkey speaks only while its organisation is not
   offboarded.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-The issuer refuses after an offboarding.
+The issuer refuses after an offboarding, and the verifier keeps rule (c).
 
 - **Basis.** `issuerSignedCredentialsVerify`, `everyIssuerCheckedCredentialVerifies` and
   `removalsCountExactlyWhenAuthorised` break in the record of `chainAllOneTick`. The two runs above come from a Quint
@@ -2138,16 +2285,22 @@ The issuer refuses after an offboarding.
 - **Options and consequences.**
   - *Keep the design: own entries need one approval and renew.* The limit `operatorRenewsNoSeat` stays, and the last
     remaining admins can keep recovery shut for as long as they renew.
-  - *The candidate `RenewalNeedsQuorum`.* Own key changes keep one approval and keep the seat's `exp`. A renewal
+  - *The rule `RenewalNeedsQuorum`.* Own key changes keep one approval and keep the seat's `exp`. A renewal
     needs m.
   - *Every entry for an admin needs m*, own key changes included. Replacing a lost passkey then needs m admins.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-`RenewalNeedsQuorum`, together with n above m ([Q12](#q12)) to keep its cost low.
+`RenewalNeedsQuorum`. A renewal needs m approvals, and an own entry changes the holder's passkeys but keeps the
+seat's `exp`. The recommendation of this analysis paired it with n above m ([Q12](#q12)), and the decision does not.
+With n = m a compromised admin's seat lapses, because its renewal needs m, and recovery below m then repairs the log
+([Q14](#q14)). The recovery seats a passkey the admin registers for it, and no entry lists a passkey again once it
+is no longer active (`FreshPasskeys` models it for the honest parties), so a stolen passkey stays a former one that
+the chain check refuses.
 
-- **Basis.** `operatorRenewsNoSeat`, `logAll` against `logAllRenewalNeedsQuorum`. That n above m lowers the cost is
-  argued, not modelled.
+- **Basis.** `operatorRenewsNoSeat`, `logAll` against `logAllRenewalNeedsQuorum`, and `logDecided` against
+  `logDecidedNoRenewalQuorum`. For the lapse and the recovery that follows, the observation `recoveryFollowsALockout`
+  in `logDecided`. That a stall lasts no longer than the seat the honest parties gave is `stallIsBounded`.
 - **Cost.** Every renewal needs m admins at once. With n = m one absent admin lets the seats lapse into recovery. A
   key change cannot extend a seat. The replay compares the `exp` of a logged credential with its holder's record.
 
@@ -2162,13 +2315,17 @@ The issuer refuses after an offboarding.
     way to change.
   - *Recovery uses m, as in the design.* The limit `loweredQuorumKeepsLogHonest` reaches the recovery shares too.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-A recovery threshold set in the genesis that a change of m does not lower.
+A recovery threshold of its own, at least 2, set in the genesis. A change of m does not lower it. It changes only
+with the recovery shares, in the `recovery_shares` entry of [Q27](#q27).
 
-- **Basis.** Not modelled. `loweredQuorumKeepsLogHonest` in `logAll` covers the lowered quorum. That recovery
-  share R1 gets through once both seats have lapsed is argued from the model text.
-- **Cost.** A new genesis field, a rule or entry kind to change it, and a module to check it.
+- **Basis.** `RecoveryThreshold`: `quorumCanBeRestored`, `logDecidedThreeAdmins` against
+  `logDecidedThreeAdminsSharedThreshold`. Without the rule, three admins who raise m to 3 leave recovery needing
+  three of two shares, and once every seat lapses nothing brings m admins back (S61). The models set the threshold of
+  the genesis to its m. `loweredQuorumKeepsLogHonest` in `logAll` covers the lowered quorum.
+- **Cost.** A new field in the genesis entry and in the `recovery_shares` entry. A `recovery_shares` entry must name
+  at least as many shares as its threshold.
 
 <a id="q12"></a>
 
@@ -2176,21 +2333,30 @@ A recovery threshold set in the genesis that a change of m does not lower.
 
 - **Decide** whether the key log must always have more admins than m. Removing a locked-out insider needs m
   approvals by the other admins. With n = m a seat the operator holds through a locked-out insider stays for as long
-  as the operator renews it. `logAll` checks the case n = m. The case n > m is not modelled. A module for it needs a
-  third trust anchor admin A3, seated by the genesis entry with A1 and A2, with m = 2 and insider A1, so that A2 and
-  A3 make a quorum without A1. Every honest step and every move of the operator then ranges over three admins and
-  nine passkeys, so the module would be far larger than `logAll` (argued).
+  as the operator renews it. `logAll` and `logDecided` check the case n = m. `logDecidedThreeAdmins` checks n > m
+  with a third trust anchor admin A3, seated by the genesis entry with A1 and A2, with m = 2 and insider A1, so that
+  A2 and A3 make a quorum without A1.
 - **Options and consequences.**
   - *Require n ≥ m + 1 in the genesis and in every change of m.* The replay refuses a change of m, or a removal,
     that leaves n = m.
   - *Recommend it only.* Nothing stops a log from reaching n = m.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-Require n ≥ m + 1 in the genesis and in every change of m.
+Recommend n above m only, and allow n = m. The setup recommended in operation is n = 3 with m = 2, so that the other
+two admins remove a compromised admin at once. The decision differs from the recommendation of this analysis,
+n ≥ m + 1, because two admins with m = 2 is the least setup the decisions allow ([Q26](#q26)). With n = m a lost
+admin is repaired by recovery ([Q14](#q14)). A compromised admin's seat lapses, because its renewal needs m ([Q9](#q9)), and recovery then
+repairs the log.
 
-- **Basis.** Argued, not modelled.
-- **Cost.** One more admin than m at all times, and a replay check that can refuse a removal.
+- **Basis.** `logDecided` with n = m = 2, and `logDecidedThreeAdmins` with n = 3 and m = 2, for the observations
+  `aLockedOutInsiderIsRemoved` and `recoveryFollowsALockout`. That n = 3 is the better setup in operation is argued.
+- **Cost.** With n = m a compromised admin keeps the seat until it lapses, and the log then needs a recovery. So
+  does a lost one: the remaining admin can neither remove the lost seat nor renew their own alone, so the security
+  layer waits until the lost seat lapses, at most one validity period. The model has no step that loses a passkey,
+  so this wait is argued. An admin who colludes with the operator locks out every seat the shareholders recover for
+  them, one validity period each (`stallIsBounded`), so the shareholders seat someone else instead. The model's
+  fixed set of people does not show that step.
 
 <a id="q14"></a>
 
@@ -2201,16 +2367,20 @@ Require n ≥ m + 1 in the genesis and in every change of m.
 - **Options and consequences.**
   - *A recovery entry seats up to n admins at once*, or *also sets m*. Both change the shape of an entry and are not
     modelled.
-  - *The candidate `RecoveryBelowQuorum`.* Recovery opens while fewer than m admins remain. The shareholders seat
+  - *The rule `RecoveryBelowQuorum`.* Recovery opens while fewer than m admins remain. The shareholders seat
     someone without an active passkey without the remaining admin.
   - *Keep the design.* A recovery restores one admin, and the security layer stays closed after it.
+  - *Recovery after a delay, in which admins can veto it.* Rejected. A veto by one admin lets an insider block
+    recovery for good. A veto by m admins is impossible below m, which is where recovery is needed.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-`RecoveryBelowQuorum`, the only option with a module and no new entry shape.
+`RecoveryBelowQuorum`, the only option with a module and no new entry shape. Each recovery seats one admin, and
+repeated recoveries restore the quorum.
 
-- **Basis.** `quorumCanBeRestored`, `logAll` against `logAllRecoveryBelowQuorum`. What its condition on active
-  passkeys changes is argued, not modelled.
+- **Basis.** `quorumCanBeRestored`, `logAll` against `logAllRecoveryBelowQuorum`, and `logDecided` against
+  `logDecidedRecoveryWhileEmpty`. What its condition on active passkeys changes is argued, not modelled. The
+  rejection of the veto is argued, not modelled.
 - **Cost.** Recovery is open whenever fewer than m admins remain. The shareholders decide over a remaining admin's
   head, and a misled shareholder matters for longer.
 
@@ -2229,7 +2399,7 @@ Require n ≥ m + 1 in the genesis and in every change of m.
   - *Keep it, and rely on the screen listing every payload.* One misleading batch reaches every admin who approves
     it.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 Reject a non-empty `merklePath` on key log entries. This reverses 733cdfe for key log entries.
 
@@ -2247,12 +2417,18 @@ Reject a non-empty `merklePath` on key log entries. This reverses 733cdfe for ke
     removes the common cause, and it needs a client on the admin's device.
   - *The issuer's screen, as now.* The common cause stays.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-A display the admin's own device renders from the signed payload, for entries of the security layer.
+Every approval of the key log is computed and shown by a client that the approver runs, not by the issuer's page.
+Organisation and member approvals keep the issuer's page, because a misleading screen there stays inside one
+organisation (S49). The decision goes further than the recommendation of this analysis, a display that the admin's
+own device renders. The approval itself is made in the approver's client, so the issuer's page has no part in it. One
+way, not prototyped, is a roaming security key driven over CTAP2 through libfido2 or python-fido2, which takes the RP
+ID and the client-data hash from the client.
 
 - **Basis.** Not modelled, argued.
-- **Cost.** A client on every admin's device that recomputes the challenge (§4.2) and shows the payload.
+- **Cost.** A client on every trust anchor admin's device that computes the challenge (§4.2), shows the payload and
+  makes the approval. With the CTAP2 route, a roaming security key for every trust anchor admin.
 
 <a id="q18"></a>
 
@@ -2276,7 +2452,7 @@ A display the admin's own device renders from the signed payload, for entries of
     tell admins to remove a person by demotion, not by revocation. Every entry is still logged once: under this rule
     the operator logs a `passkey_revoked` entry again instead (`logReplayRemovalByJti`).
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 By holder, with every entry logged once. A revocation that silently removes nobody is a trap.
 
@@ -2308,9 +2484,10 @@ By holder, with every entry logged once. A revocation that silently removes nobo
     (`noRecoveryAfterAllAdminsLost`, `logDesignGenesisOnly`).
   - *Keep the re-bootstrap.* The operator seats itself once every key is gone.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-Recovery keys named in the genesis.
+Recovery keys named in the genesis. With a `recovery_shares` entry, m admins can replace them, so a lost or leaked
+share does not stay in force ([Q27](#q27)).
 
 - **Basis.** `operatorAloneSeatsNoAdmin`, `logV200PinnedSignedRemovals` against `logDesignNoAtCheck`, which differ in
   `Bootstrap` alone. Against the operator with an insider, `operatorSeatsNoAdmin` and `operatorRemovesNoAdmin`,
@@ -2334,7 +2511,7 @@ Recovery keys named in the genesis.
   - *Count passkeys, and forbid a second passkey for trust anchor admins.* A lost passkey then needs recovery or a
     seat by m admins.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 Count admins by `sub`.
 
@@ -2360,7 +2537,7 @@ Count admins by `sub`.
   - *The owner or one active admin, as this page proposed in cf34e9c.* One insider removes every other admin's
     passkeys.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 As the design proposes.
 
@@ -2390,7 +2567,7 @@ As the design proposes.
   demoted admin beside an approval that counts. In `logAll` it holds: with m = 2 one insider's approval does not
   suffice, and an own entry needs every object to be the holder's own. No module has the first option.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
 Every evidence object must pass.
 
@@ -2399,6 +2576,60 @@ Every evidence object must pass.
   model the second option only.
 - **Cost.** One object that fails rejects the whole entry. The issuer must drop or renew an approval that no longer
   passes before it logs the entry, and a slow approval can void an entry of the security layer.
+
+<a id="q26"></a>
+
+#### Q26. How few admins, and how low may m go?
+
+- **Decide** the least number of trust anchor admins, and the least m that the key log accepts. 2.0.0 has one admin
+  and no m. In the design a change of m sets any value between 1 and n (`entryOk` in `keylog.qnt`), so the admins
+  can lower m to what the operator holds, one insider or one recovery share (S39, `loweredQuorumKeepsLogHonest`).
+- **Options and consequences.**
+  - *n ≥ 2 and m ≥ 2, with m ≤ n and n = m allowed.* The genesis entry seats at least two founders with m of at
+    least 2, and the replay refuses a change of m below 2 (`MinQuorum`). No single admin and no single stolen
+    passkey acts on the security layer. With n = m = 2, m cannot change at all, and a lost admin needs a recovery
+    ([Q14](#q14)).
+  - *m ≥ 1, as in the design before the decisions.* One admin may hold the key log alone, and the admins can lower m
+    to 1, which one insider or one recovery share fills.
+
+##### Decision (2026-12-15)
+
+n ≥ 2 and m ≥ 2, with m ≤ n and n = m allowed, as the rule of the decisions asks ([Decisions
+taken](#decisions-taken)). The replay refuses a change of m below 2 (`MinQuorum`). In operation n = 3 with m = 2 is
+recommended ([Q12](#q12)).
+
+- **Basis.** `loweredQuorumKeepsLogHonest`, `logDecided` against `logDecidedNoQuorumFloor`, which may lower m to 1.
+  `logDecidedThreeAdmins` checks a larger setup, three admins with m = 2. The floor keeps m above what the operator
+  holds only while it holds at most one insider and one recovery share, as in these modules (argued).
+- **Cost.** Two admins from the genesis entry on. A breaking change to the genesis entry and to the entry that changes
+  m (§4.5 chain check 2). With two admins m stays 2.
+
+<a id="q27"></a>
+
+#### Q27. Can the recovery shares be replaced?
+
+- **Decide** whether the admins can replace a recovery share that is lost or leaks. The genesis entry names the
+  recovery shares ([Q20](#q20)), and no other entry of the design changes them. The genesis shares then stay in force
+  for good. A leaked share keeps counting, and every lost share leaves recovery one share fewer, until fewer remain
+  than recovery needs (S59).
+- **Options and consequences.**
+  - *`ShareRotation`, by which m admins replace the shares.* A new `recovery_shares` entry, approved like a change of
+    m, names the shares in force from then on. The replay checks a recovery share against the shares in force, not
+    against the genesis entry's.
+  - *The genesis shares stay for good.* Every lost share leaves recovery one share fewer, and a leaked share stays in
+    force.
+
+##### Decision (2026-12-15)
+
+`ShareRotation`. Under [Q11](#q11) the same entry also sets the recovery threshold, between 2 and the number of
+shares it names.
+
+- **Basis.** `sharesCanBeReplaced`, `logDecided` against `logDecidedFixedShares`, and `operatorChangesNoShares`,
+  `logDecided` against `logDecidedQuorumByPasskey`, where a passkey the operator adds to the insider's record counts
+  as a second approver. `logDecidedThreeAdmins` has the rule too. The threshold the entry sets is modelled with
+  `RecoveryThreshold` ([Q11](#q11)).
+- **Cost.** A new entry kind in §4.5 and in both replays, and a replay that keeps the shares in force instead of
+  reading them from the genesis entry. While fewer than m admins remain, a lost or leaked share stays in force.
 
 ### Outside the models
 
@@ -2418,7 +2649,20 @@ Every evidence object must pass.
   - *Resolve the DID document as of the witnessed time.* It needs a history of DID documents and the witness
     ([Q6](#q6), [Q7](#q7)).
 
-This analysis makes no recommendation here, because the models do not cover DID documents.
+##### Decision (2026-12-15)
+
+Keep every key listed, and record its retirement in the retirement index of the anchoring contract ([Q1](#q1)).
+The index maps the key to the anchoring position of its retirement. A signature by the key counts only when the
+anchoring position of what it signed ([Q6](#q6)) comes before that position. The decision reuses one index for
+approver credentials and signing keys, and it works for `did:web` and `did:ethr` alike, because a verifier needs no
+history of DID documents. This analysis had made no recommendation here. Resolution of `did:ethr` by `versionId`
+was considered and not taken, because the parties of §2 have `did:web` identifiers, and `did:web` keeps no history.
+
+- **Basis.** Not modelled. The models do not cover DID documents or signing key retirement. That the index stops a
+  retired key is argued: whatever the key signs after its retirement is anchored after it.
+- **Cost.** A retirement writes to the index, which costs gas. A verifier reads the index once per signing key in a
+  chain. Whatever a compromised key signed and anchored before its retirement still verifies, as with any key
+  retired after the fact.
 
 <a id="q17"></a>
 
@@ -2442,10 +2686,11 @@ This analysis makes no recommendation here, because the models do not cover DID 
   - *Move the hex value to its own property, with `id` absent or a URL*, as the LinkML schema does.
   - *Give the value a URL form.* A scheme has to be chosen, and it is breaking too.
 
-##### Recommendation of this analysis, for you to decide
+##### Decision (2026-12-15)
 
-Move the hex value to its own property, with `id` absent or a URL, in line with the LinkML schema. This reverses the
-form that 249b45c chose for an instruction's `entry` and that 0494447 extended to new status entries.
+Move the hex value to its own property, `statusIndex`, with `id` absent or a URL, in line with the LinkML schema. The
+change comes in the next breaking release. This reverses the form that 249b45c chose for an instruction's `entry` and
+that 0494447 extended to new status entries.
 
 - **Basis.** Consistency with the project's LinkML schema, which follows VCDM 2.0. Not modelled.
 - **Cost.** A breaking change to §3 (`entry`), §4.3 step 4 of "For an instruction" and step 7, both verifiers, the
@@ -2476,24 +2721,32 @@ The trust anchor key log:
 - **§4.1, §4.5: m-of-n by admin.** Today every credential and revocation entry carries exactly one evidence object,
   and a `passkey_revoked` entry carries none. The change: an entry of the security layer carries a list of evidence
   objects and needs m distinct admins, counted by the `sub` that the replay binds each passkey to ([Q21](#q21)).
-  Credentials outside the key log keep one evidence object. Whether an evidence object that fails rejects the entry
-  is open ([Q24](#q24)).
+  Credentials outside the key log keep one evidence object. Every evidence object of an entry must pass, so one that
+  fails rejects the entry ([Q24](#q24)).
 - **§4.5: the genesis entry.** Today the first entry is a credential entry that approves itself (chain check 2). The
-  change: the genesis entry seats the n founding admins, carries m of their approvals, and names the recovery
-  shareholders and m.
-- **§4.5: changing m.** Today there is no m. The change: a new entry kind sets m to a value between 1 and n and needs
-  the m in force. The model's replay refuses any other value (`entryOk` in `keylog.qnt`).
+  change: the genesis entry seats the n founding admins, at least two, and carries m of their approvals, with m of at
+  least 2 ([Q26](#q26)). It names m, the recovery shareholders and a recovery threshold of at least 2 ([Q11](#q11)).
+- **§4.5 chain check 2: changing m.** Today there is no m. The change: a new entry kind sets m to a value between 2
+  and n, the admins seated at the time, and needs the m in force ([Q26](#q26)). The model's replay refuses a value
+  below `MinQuorum` or above the number of people the module names (`entryOk` in `keylog.qnt`). It does not compare
+  m with the admins seated: after a removal it accepts a raise above them, which leaves the log below m, where
+  recovery opens (`quorumCanBeRestored`). The comparison with the seated admins is argued, not modelled. A change of m
+  leaves the recovery threshold as it is ([Q11](#q11)).
 - **§4.3 step 5.1, §4.5 chain check 2: recovery instead of re-bootstrap.** Today a credential entry approves itself
   whenever no admin key is active at its `iat` and at its `at`. The change: self-approval only in the genesis entry.
-  Later, m recovery shareholders seat an admin, and only while no admin passkey is active ([Q20](#q20)). A recovery
-  entry is a `credential` entry, so it seats one admin (see [Fewer admins than m](#kl-below-m)).
+  Later, recovery shareholders seat an admin, as many as the recovery threshold asks for ([Q11](#q11), [Q20](#q20)).
+  Recovery is open while fewer than m admins have an active passkey at the entry's `iat` and at its log time, and only
+  for a `sub` that has no active passkey at either time ([Q14](#q14)). An entry that carries a recovery share counts
+  recovery shares alone. A recovery entry is a `credential` entry, so it seats one admin, and repeated recoveries
+  restore the quorum (see [Fewer admins than m](#kl-below-m)).
 - **§4.1, §4.5: a recovery evidence object.** Today §4.1 has one approver form, `{sub, memberOf, role}`, and both
   verifiers require a trust anchor admin there (`approver-mismatch`). The change: a recovery evidence object with an
-  approver form of its own, checked against the recovery keys of the genesis entry.
+  approver form of its own, checked against the recovery shares in force ([Q27](#q27)).
 - **§4.5 chain check 2: own entries.** Today every credential and revocation entry carries exactly one evidence
   object. The change, under m-of-n: a credential entry approved only by passkeys that its holder's record lists
-  needs one approval. It changes the holder's
-  passkeys and, with its new `exp`, renews the seat ([An insider's seat](#an-insiders-seat), [Q9](#q9)).
+  needs one approval. It changes the holder's passkeys and keeps the record's `exp`. A credential entry whose `exp`
+  is later than its holder's record renews the seat and needs m approvals, the holder's own included ([An insider's
+  seat](#an-insiders-seat), [Q9](#q9)).
 - **§4.5 chain check 3: signed `passkey_revoked` entries.** Today the entry carries no evidence, and §7 lists its
   evidence as not covered. The change: it carries evidence, checked against `keysAt` like every approval, so only an
   active passkey approves it. Its owner removes their own passkey alone. Another admin's passkey needs m admins
@@ -2510,18 +2763,19 @@ The trust anchor key log:
   must also be in `keysAt(at)`.
 - **§4.5, §7: pinning.** Today the verifier keeps no head, and §7 lists pinning as not covered. The change: the
   verifier is configured with the first entry and pins the head it accepted.
-- **§4.5, §7 (new section): witnessed heads.** Today §7 lists witnessing as not covered. The change: the verifier
-  takes `at` from the witness statement and accepts only the head the witness cosigned last.
+- **§4.5, §7 (new section): witnessed heads.** Today §7 lists witnessing as not covered. The change: every key log
+  head is anchored on the witness chain, whose contract accepts a head only as an extension of the last one
+  ([Q7](#q7)). The verifier takes `at` from the anchoring and accepts only the head anchored last.
 - **§7 (new): freshness.** The verifier requires the trust anchor key log head it checks a credential against, and
-  with the CRSet option the CRSet head, to be cosigned at or after the credential's witnessed time, within a stated
+  with the CRSet option the CRSet head, to be anchored at or after the credential's witnessed time, within a stated
   δ. Otherwise it fails closed.
 
 The evidence chain:
 
 - **§4.3 (new): the witnessed credential log.** Today nothing logs a credential or an instruction outside the key
-  log. The change: the witness logs every credential and every revocation instruction the issuer signs. A credential
-  carries proof of its inclusion and its witnessed time, and the verifier checks the approval at that time as well as
-  at `iat` ([Q6](#q6), [Q7](#q7)).
+  log. The change: the digest of every credential and every revocation instruction is anchored on the witness chain
+  ([Q7](#q7)). A credential carries its anchoring position ([Q6](#q6)), and the verifier checks the approval at the
+  time of that position as well as at `iat`.
 - **§4.3 step 7 (new): rule (a).** An approval or endorsement through approver credential `AC` is invalid when the
   witness logged it after a successor of `AC` whose own chain verifies. With rule (b), this changes §4.3 step 5.2
   ([Q23](#q23)).
@@ -2531,26 +2785,74 @@ The evidence chain:
   it is invalid. An instruction is checked at its own witnessed position. A logged instruction counts only when the
   verifier accepts it as in §4.3 "For an instruction", target check included.
 - **§4.3 step 7 (new): rule (c).** A witnessed revocation of an organisation credential retires every approver
-  credential of that organisation for what the witness logs after it. The logged instruction records the kind and
-  the subject of its target ([Q8](#q8)).
-- **§4.3 (new): the witness order.** The witness statement of a credential or an instruction names the key log head
-  the witness had cosigned when it logged it. The verifier looks the approving passkey up in the key log up to that
-  head, not by comparing timestamps.
+  credential of that organisation for what the witness logs after it. The offboarding is an instruction type of its
+  own that names the organisation DID ([Q8](#q8)).
+- **§4.3 (new): the witness order.** The anchoring position of a credential or an instruction fixes the key log head
+  anchored last before it. The verifier looks the approving passkey up in the key log up to that head, not by
+  comparing timestamps.
 - **§4.3 step 7: trust anchor authority.** Today "trust anchor admin" means step 5.1, or an `AC` whose organisation
   is the trust anchor and whose role is `admin`. The change: step 5.1 only ([Q19](#q19)).
 
-### Changes that follow a candidate
+### Changes the decisions add
 
-Each applies only if the decision takes the candidate.
+The decisions of 2026-12-15 add these changes. Each names its question.
 
-- **§4.5 chain check 2: renewal needs m** ([Q9](#q9)). A `credential` entry whose `exp` is later than its holder's
-  record needs m approvals. One approved by its holder alone keeps the record's `exp`.
-- **§4.5 chain check 2: recovery below m** ([Q14](#q14)). Recovery is open while fewer than m admins have an active
-  passkey at the entry's `iat` and at its log time, and only for a `sub` that has no active passkey at either time.
-  An entry that carries a recovery share counts recovery shares alone.
-- **§4.1, §4.3 step 7: two trust anchor approvals** ([Q10](#q10)). An organisation credential and an organisation
-  admin's seat carry evidence by two different trust anchor admins of the key log.
-- **§4.5, §5.3: no batch path for key log entries** ([Q15](#q15)). Today both verifiers accept one. Not modelled.
+The trust anchor key log:
+
+- **§4.5 chain check 2: the `recovery_shares` entry.** Today there are no recovery shares. The change: a new entry
+  kind, approved by m admins like a change of m, names the recovery shares and the recovery threshold in force from
+  then on. The replay checks a recovery share against the shares in force, not against the genesis entry's
+  ([Q11](#q11), [Q27](#q27)).
+- **§4.5: no passkey comes back.** Today a re-bootstrap after every admin key is lost self-approves a seat, and
+  nothing says which passkey it lists. The change: a seat lists the holder's passkey only while it is active.
+  Anyone whose passkey was removed or whose seat lapsed registers a new one, a recovery included, and a removed
+  second passkey is not added again ([Q9](#q9)). The replay can check it: a credential entry that lists a passkey
+  an earlier entry listed and that is no longer active fails. Modelled for the honest parties as `FreshPasskeys`,
+  shown by `honestEntriesListNoFormerKey`. The replay check is argued, not modelled.
+- <a id="spec-every-evidence-passes"></a>**§4.5: every evidence object of a key log entry passes.** Today an entry
+  carries one evidence object. With m approvals an entry carries a list, and a chain check that counts only the
+  ones that pass leaves room for an approval nobody can check later. The change: a key log entry fails if any of
+  its evidence objects fails. An author whose co-approver's passkey was removed before anchoring submits the entry
+  again without that approval. Not modelled: the models' chain check counts the passing ones.
+- **§4.5, §5.3: no batch path for key log entries.** Today both verifiers accept one. The change: a key log entry
+  with a non-empty `merklePath` fails ([Q15](#q15)). Not modelled.
+- **§5.3, §5.4: key log approvals in the approver's own client.** Today the issuer renders the approval screen. The
+  change: a client that the approver runs computes and shows every approval of the key log. Organisation and member
+  approvals keep the issuer's page ([Q16](#q16)). Not modelled.
+
+The witness and the evidence chain:
+
+- **§4.3, §4.5, §7: the Base chain as the witness.** Today there is no witness. The change: the witness is an
+  append-only anchoring contract on the Base chain, which orders what anyone submits. Key log entries go on the chain
+  in full, and the replay takes them in the contract's order and skips one that fails the chain check. An author reads
+  the anchored key log and submits only an entry that passes on it. The credential log anchors digests only
+  ([Q7](#q7)). Authors submit removals and successors themselves and check their inclusion ([Q5](#q5)). Modelled as
+  `AnchorChecks` for the key log; the contract itself is an abstract sequencer in the model.
+- **§4.1: the anchoring position in `evidence`.** Today `evidence` holds exactly one object, and both verifiers fail
+  anything else with `evidence-count`. The change: the issuer obtains the anchoring position of the payload digest
+  before signing and places it in `evidence` ([Q6](#q6)).
+- **§4.3 step 7: the retirement index.** The anchoring contract maps the digest of an approver credential to the
+  position of its successor or removal. A verifier reads it to show that no successor or removal precedes an
+  approval, as rules (a) and (b) need ([Q1](#q1)). Not modelled.
+- **§4.1, §4.3 step 7: m trust anchor approvals.** Today an organisation credential and an organisation admin's seat
+  carry one evidence object. The change: they carry evidence by m different trust anchor admins of the key log, two
+  in the models (`TaQuorum = 2`, [Q10](#q10)).
+- **§4.3 step 7: a re-seat removes the old approver credential.** Today §4.3 step 7 lets the trust anchor seat an
+  organisation's admins, and limiting that is left to the issuer's policy. The change: a re-seat by the trust anchor
+  MUST carry a rule (b) removal of the old approver credential ([Q3](#q3)).
+- **§1: the first successor wins.** The change: §1 names the risk that a thief who holds a passkey logs a successor
+  before the holder's rotation is logged, and that only a re-seat by the trust anchor undoes it ([Q4](#q4)).
+
+Outside the models:
+
+- **§3, §4.3: `statusIndex`.** Today the `entry` of a revocation instruction and the `id` of a new `credentialStatus`
+  entry hold `0x` and 64 hex digits. The change, in the next breaking release: the hex value moves to its own
+  property, `statusIndex`, with `id` absent or a URL. The target match of an instruction changes with it
+  ([Q17](#q17)).
+- **§2, §7: retiring a signing key.** Today a signing key stays listed while anything it signed must verify, and §7
+  lists its retirement as open. The change: a retired key stays listed, and its retirement goes in the retirement
+  index of the anchoring contract. A signature by it counts only when what it signed was anchored before the
+  retirement ([Q13](#q13)).
 
 ### Changes that follow an option
 
@@ -2558,16 +2860,8 @@ The design leaves these out (see [Options the design leaves out](#options-the-de
 
 - **§4.3 step 5.2, §7 (new section "revocation snapshot chain").** The verifier checks the approver credential's
   CRSet status at each anchor time, pins the CRSet head, walks `prev` links and fails closed on a fork.
-- **§4.3 step 5.2 (issue #20).** Organisation admins approve through a key log of their organisation. This is one
-  candidate answer to [Q1](#q1).
-
-### Changes waiting on a decision
-
-- Rules (a), (b) and (c) need a way to show the absence of an earlier successor or removal ([Q1](#q1)).
-- The form and place of the witness statement ([Q6](#q6)) and the witness party ([Q7](#q7)).
-- The fields of a logged removal ([Q8](#q8)) and the form of a status entry ([Q17](#q17)).
-- What one failing evidence object does to an entry of the security layer ([Q24](#q24)).
-- Retiring a signing key ([Q13](#q13)).
+- **§4.3 step 5.2 (issue #20).** Organisation admins approve through a key log of their organisation. [Q1](#q1)
+  took a retirement index on the witness chain instead.
 
 ## Reference
 
@@ -2745,9 +3039,9 @@ the limit it is.
 | <a id="s36"></a>S36 | attack | A current admin's passkey signs what the operator shows it: misled by the approval screen or a batch, robbed, or disloyal (shown with `Insiders = Set(A1)`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do) | `keylog operatorLogsOwnSeat`, `keylog operatorLogsKeyChange`, `keylog operatorLogsRemoval`, `keylog operatorLogsThreshold` | `acceptedLogIsHonest` (keylog, guarantee)<br>`acceptedStateIsHonest` (keylog, guarantee)<br>`operatorChangesNoThreshold` (keylog, guarantee)<br>`unchangedQuorumKeepsLogHonest` (keylog, guarantee)<br>`theOperatorChangesAnInsidersPasskeys` (keylog, observation)<br>`anInsiderIsLockedOut` (keylog, observation)<br>`anInsiderIsRemovedByTheQuorum` (keylog, observation)<br>`aLockedOutInsiderIsRemoved` (keylog, observation) |
 | <a id="s37"></a>S37 | attack | As many admins as m sign what the operator shows them (shown with `Insiders = Set(A1, A2)`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do) | `keylog operatorLogsOwnSeat`, `keylog operatorLogsKeyChange`, `keylog operatorLogsRemoval`, `keylog operatorLogsThreshold` | `unchangedQuorumKeepsLogHonest` (keylog, guarantee) |
 | <a id="s38"></a>S38 | attack | The operator holds recovery shares (shown with `RecoveryColluders = Set(R1, R2)`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do) | `keylog operatorLogsOwnSeat`, `keylog operatorLogsKeyChange` | `unchangedQuorumKeepsLogHonest` (keylog, guarantee) |
-| <a id="s39"></a>S39 | attack | The admins lower m to the number of passkeys or recovery shares the operator can sign with (shown with `MultiSig = true`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do) | `keylog changeThreshold`, `keylog operatorLogsOwnSeat` | `loweredQuorumKeepsLogHonest` (keylog, limit) |
+| <a id="s39"></a>S39 | attack | The admins lower m to the number of passkeys or recovery shares the operator can sign with (shown with `MultiSig = true`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do)<br>[The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck) | `keylog changeThreshold`, `keylog operatorLogsOwnSeat` | `loweredQuorumKeepsLogHonest` (keylog, limit) |
 | <a id="s40"></a>S40 | attack | The operator logs an entry again: a change of m, a revocation, a passkey removal (shown with `Relogging = true`) | [A change of m logged again](passkey-evidence-states.md#a-change-of-m-logged-again)<br>[A revocation logged again](passkey-evidence-states.md#a-revocation-logged-again)<br>[A passkey removal logged again](passkey-evidence-states.md#a-passkey-removal-logged-again) | `keylog operatorRelogs` | `nothingIsLoggedTwice` (keylog, guarantee)<br>`theAdminsRaiseTheThresholdAgain` (keylog, observation)<br>`aRemovedAdminIsSeatedAgain` (keylog, observation)<br>`aRemovedPasskeyIsListedAgain` (keylog, observation) |
-| <a id="s41"></a>S41 | failure | Fewer admins than m have a passkey left (shown with `Quorum = 2`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do)<br>[Recovery while fewer admins than m remain](passkey-evidence-states.md#recovery-while-fewer-admins-than-m-remain) | `keylog demote`, `keylog revoke`, `keylog removeOwnPasskey`, `keylog tick` | `fewerAdminsThanTheQuorumRemain` (keylog, observation)<br>`anEntryIsLoggedBelowQuorum` (keylog, observation)<br>`belowQuorumApprovesOnlyOwnChanges` (keylog, guarantee) |
+| <a id="s41"></a>S41 | failure | Fewer admins than m have a passkey left (shown with `Quorum = 2`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do)<br>[The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck)<br>[Recovery while fewer admins than m remain](passkey-evidence-states.md#recovery-while-fewer-admins-than-m-remain) | `keylog demote`, `keylog revoke`, `keylog removeOwnPasskey`, `keylog tick` | `fewerAdminsThanTheQuorumRemain` (keylog, observation)<br>`anEntryIsLoggedBelowQuorum` (keylog, observation)<br>`belowQuorumApprovesOnlyOwnChanges` (keylog, guarantee)<br>`quorumCanBeRestored` (keylog, limit) |
 | <a id="s42"></a>S42 | honest | A removal is a signed instruction with an effect: an admin revokes a member, a trust anchor admin removes an organisation admin, a holder revokes their own credential (shown with `SignedRemovals = true`) | [Removals in the credential chain](passkey-evidence-states.md#removals-in-the-credential-chain) | `chain revokeBy` | `anAdminRevokesAMember` (chain, observation)<br>`aTrustAnchorAdminRemovesAnOrgAdmin` (chain, observation)<br>`aHolderRevokesTheirOwnCredential` (chain, observation) |
 | <a id="s43"></a>S43 | attack | A passkey approves after it stopped speaking for its holder: removed, revoked, replaced, lapsed or offboarded (shown with `SignedRemovals = true`) | [Removals in the credential chain](passkey-evidence-states.md#removals-in-the-credential-chain)<br>[Replacing a passkey](passkey-evidence-states.md#replacing-a-passkey)<br>[Expiry and renewal](passkey-evidence-states.md#expiry-and-renewal)<br>[Offboarding an organisation](passkey-evidence-states.md#offboarding-an-organisation) | `chain operatorColludes`, `chain revokeBy`, `chain removeTrustAnchorAdmin` | `approvalsSignedWithAuthority` (chain, guarantee) |
 | <a id="s44"></a>S44 | attack | The operator logs a removal that nobody with the authority signed, to retire an honest credential (shown with `SignedRemovals = true`) | [Removals in the credential chain](passkey-evidence-states.md#removals-in-the-credential-chain) | `chain operatorLogsInstruction` | `removalsCountExactlyWhenAuthorised` (chain, guarantee)<br>`everyIssuerCheckedCredentialVerifies` (chain, guarantee)<br>`anInstructionIsRefused` (chain, observation) |
@@ -2760,11 +3054,16 @@ the limit it is.
 | <a id="s51"></a>S51 | attack | A trust anchor admin's passkey signs what the operator shows it (shown with `Insiders = Set(A0)`) | [An insider among the trust anchor admins, with two approvals needed](passkey-evidence-states.md#an-insider-among-the-trust-anchor-admins-with-two-approvals-needed) | `chain operatorColludes` | `trustAnchorInsiderApprovesNothingAlone` (chain, guarantee)<br>`aRogueOrganisationIsOnboarded` (chain, observation) |
 | <a id="s52"></a>S52 | honest | A member and an admin replace their passkeys while removals have an effect (shown with `MemberRotation = true`, `SignedRemovals = true`) | [Replacing a passkey](passkey-evidence-states.md#replacing-a-passkey) | `chain rotate`, `chain rotateByRecovery` | `aMemberReplacesTheirPasskey` (chain, observation)<br>`anAdminReplacesALostPasskey` (chain, observation) |
 | <a id="s53"></a>S53 | attack | An admin of another organisation signs what the operator shows it: a member or an admin of O1 (shown with `Insiders = Set(D0)`) | [One passkey that signs what the operator shows it](passkey-evidence-states.md#one-passkey-that-signs-what-the-operator-shows-it) | `chain operatorColludes` | `organisationInsiderStaysInOrganisation` (chain, guarantee)<br>`anotherOrganisationsAdminApprovesInO1` (chain, observation) |
-| <a id="s54"></a>S54 | attack | The operator renews an insider's seat: with the insider's passkey, and once the seat lists the operator's passkey, with that alone (shown with `Insiders = Set(A1)`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do)<br>[An insider's seat, with m approvals needed for every renewal](passkey-evidence-states.md#an-insiders-seat-with-m-approvals-needed-for-every-renewal) | `keylog operatorLogsKeyChange`, `keylog tick`, `keylog recover` | `operatorRenewsNoSeat` (keylog, limit)<br>`theOperatorRenewsALockedOutSeat` (keylog, observation)<br>`recoveryFollowsALockout` (keylog, observation)<br>`anOperatorCredentialIsAcceptedAboveTheCompromise` (keylog, observation) |
-| <a id="s55"></a>S55 | failure | A recovery seats one admin, so with m of 2 or more fewer admins than m remain (shown with `Quorum = 2`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do)<br>[Recovery while fewer admins than m remain](passkey-evidence-states.md#recovery-while-fewer-admins-than-m-remain) | `keylog tick`, `keylog recover`, `keylog removeOwnPasskey` | `quorumCanBeRestored` (keylog, limit)<br>`aRecoveryLeavesTheLogBelowQuorum` (keylog, observation)<br>`theQuorumIsRestoredAfterARecovery` (keylog, observation)<br>`theHonestLogFallsBelowTheQuorum` (keylog, observation) |
+| <a id="s54"></a>S54 | attack | The operator renews an insider's seat: with the insider's passkey, and once the seat lists the operator's passkey, with that alone (shown with `Insiders = Set(A1)`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do)<br>[The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck)<br>[An insider's seat, with m approvals needed for every renewal](passkey-evidence-states.md#an-insiders-seat-with-m-approvals-needed-for-every-renewal) | `keylog operatorLogsKeyChange`, `keylog tick`, `keylog recover` | `operatorRenewsNoSeat` (keylog, limit)<br>`theOperatorRenewsALockedOutSeat` (keylog, observation)<br>`recoveryFollowsALockout` (keylog, observation)<br>`anOperatorCredentialIsAcceptedAboveTheCompromise` (keylog, observation) |
+| <a id="s55"></a>S55 | failure | A recovery seats one admin, so with m of 2 or more fewer admins than m remain (shown with `Quorum = 2`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do)<br>[The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck)<br>[Recovery while fewer admins than m remain](passkey-evidence-states.md#recovery-while-fewer-admins-than-m-remain) | `keylog tick`, `keylog recover`, `keylog removeOwnPasskey` | `quorumCanBeRestored` (keylog, limit)<br>`aRecoveryLeavesTheLogBelowQuorum` (keylog, observation)<br>`theQuorumIsRestoredAfterARecovery` (keylog, observation)<br>`theHonestLogFallsBelowTheQuorum` (keylog, observation) |
 | <a id="s56"></a>S56 | attack | One approval screen or one batch misleads every approving admin at once (shown with `Insiders = Set(A1, A2)`) | [The trust anchor key log against everything the operator can do](passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do) | `keylog operatorLogsOwnSeat`, `keylog operatorLogsThreshold` | `unchangedQuorumKeepsLogHonest` (keylog, guarantee) |
 | <a id="s57"></a>S57 | attack | A passkey that no longer speaks for its holder signs its own removal, and the operator logs it alone | none | `keylog operatorLogsRemoval` | `operatorRemovesNoAdmin` (keylog, guarantee)<br>`acceptedLogIsHonest` (keylog, guarantee) |
 | <a id="s58"></a>S58 | attack | While no admin passkey is active, the operator holds one recovery share and counts it as one approval of a seat (shown with `RecoveryColluders = Set(R1)`) | none | `keylog operatorLogsOwnSeat` | `recoverySharesBelowQuorumSeatNobody` (keylog, guarantee) |
+| <a id="s59"></a>S59 | failure | A recovery share is lost or leaks; m admins replace it, and the operator cannot replace the shares itself | [The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck) | `keylog replaceShare`, `keylog operatorLogsShares` | `sharesCanBeReplaced` (keylog, guarantee)<br>`operatorChangesNoShares` (keylog, guarantee)<br>`aRecoveryShareIsReplaced` (keylog, observation) |
+| <a id="s60"></a>S60 | failure | An honest entry that fails on the anchored log is anchored, and no log replays again | [The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck) | `keylog operatorLogsKeyChange`, `keylog addPasskey` | `witnessedLogReplays` (keylog, guarantee) |
+| <a id="s61"></a>S61 | failure | The admins raise m above the number of recovery shares, every seat lapses, and recovery is out of reach (shown with `TrustAnchorPeople = Set(A1, A2, A3)`) | none | `keylog changeThreshold`, `keylog tick`, `keylog recover` | `quorumCanBeRestored` (keylog, limit)<br>`aRecoveryFollowsARaiseAboveTheShares` (keylog, observation) |
+| <a id="s62"></a>S62 | attack | The operator locks an insider's seat to its own passkey while m admins are counted, so recovery stays shut and the honest admins are short of m until the seat lapses (shown with `Insiders = Set(A1)`) | [The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck) | `keylog operatorLogsKeyChange`, `keylog tick`, `keylog recover` | `stallIsBounded` (keylog, guarantee)<br>`theKeyLogStalls` (keylog, observation) |
+| <a id="s63"></a>S63 | attack | An admin's passkey is removed or their seat lapses, the operator keeps the passkey, and a recovery or a new seat lists it again | [The decided design: two admins, never stuck](passkey-evidence-states.md#the-decided-design-two-admins-never-stuck) | `keylog removeOwnPasskey`, `keylog recover` | `honestEntriesListNoFormerKey` (keylog, definitional) |
 <!-- mves:end scenarios -->
 
 ### Guarantees
@@ -2776,11 +3075,13 @@ each property an anchor of its own. The two models check two sets of properties.
   `chainV200*`, `chainDesign*`, `chainCombined*` and `chainUnverifiedApprover`) give the operator no insider. They
   check the guarantees against the operator alone, `operatorAloneSeatsNoAdmin` and its companions, and the four
   limits of 2.0.0. A control among them checks only the properties its missing rule should break.
-- **The modules with a state chart** (`logAll` and its controls, `logV200AllAttacks`, the `logReplay*` modules, and
-  every chain family from `chainRemovals` on) check `LOG_ALL` with the three limits of the design, or `CHAIN_ALL`
-  (`plans.mts`). A control among them checks every property its design checks. The key log set exempts an
+- **The modules with a state chart** (`logAll` and its controls, `logV200AllAttacks`, the `logReplay*` modules,
+  `logDecided` and its controls, and every chain family from `chainRemovals` on) check `LOG_ALL` with the three limits
+  of the design, the `logDecided` family also `LOG_DECIDED`, or `CHAIN_ALL` (`plans.mts`). `logDecidedThreeAdmins`,
+  `logDecidedFourAdmins` and `logDecidedThreeAdminsSharedThreshold` belong to the `logDecided` family and check the
+  same sets, but have no chart of their own: they are too large to draw. A control among them checks every property its design checks. The key log set exempts an
   insider's own entries (`breach` in `keylog.qnt`), because `operatorAloneSeatsNoAdmin` counts an entry an
-  insider's passkey approves as the operator's. Ten key log properties are stated only for a log accepted
+  insider's passkey approves as the operator's. Eleven key log properties are stated only for a log accepted
   [above the compromise](#terms) (`quorumExceedsCompromise`). `quorumCountsAdmins`,
   `belowQuorumApprovesOnlyOwnChanges`, `nothingIsLoggedTwice`, `pinnedVerifierRejectsFork` and
   `removedAdminApprovesNothingNew` are stated for every accepted log. `CHAIN_ALL` holds every chain property of the
@@ -2815,13 +3116,14 @@ says how the check uses them.
   with m = 1 is evidence for it.
 - `quorumCountsAdmins` needs an entry after the genesis that needs more than one approval. The genesis needs m too,
   but it is the entry the verifier is configured with. A change of m shows such an entry (`aThresholdIsChanged`). Of
-  the modules that check `quorumCountsAdmins`, only `logAll`, `logAllRenewalNeedsQuorum` and
-  `logAllRecoveryBelowQuorum` declare that observation. So the other modules are no evidence for it, the m = 2
-  controls of `logAll` included.
+  the modules that check `quorumCountsAdmins`, only `logAll`, `logAllRenewalNeedsQuorum`,
+  `logAllRecoveryBelowQuorum` and the three decided modules declare that observation, and `logDecided` never reaches
+  it: with two admins m stays 2. So the other modules are no evidence for it, `logDecided` and the controls of
+  `logAll` and `logDecided` included.
 - `offboardedOrganisationApprovesNothingNew` needs O1 offboarded (`anOrganisationIsOffboarded`). Only
   `chainOffboarding`, `chainOffboardingNoRuleC` and `chainAll` can offboard O1, and only `chainOffboarding` and
   `chainAll` declare the observation. The other chain modules check the property, and it holds there vacuously.
-- The ten key log properties stated above the compromise need a log of more than the genesis, accepted while every m
+- The eleven key log properties stated above the compromise need a log of more than the genesis, accepted while every m
   the admins chose exceeds the insiders and the recovery shares the operator holds
   (`aLogIsAcceptedAboveTheCompromise`, declared for every key log module). The condition is false from the start in
   `logAllQuorum1`, `logAllTwoInsiders` and `logAllTwoShares`, so these modules are no evidence for those properties
@@ -2829,10 +3131,12 @@ says how the check uses them.
   through.
 - The limit `operatorRenewsNoSeat` needs more: a credential the operator made, accepted under that condition
   (`anOperatorCredentialIsAcceptedAboveTheCompromise`). An honest second entry reaches the weaker premise above. Only
-  `logAll`, `logAllRenewalNeedsQuorum` and `logAllRecoveryBelowQuorum` declare it.
-- The limit `quorumCanBeRestored` needs fewer admins than m with an active passkey in the honest log
-  (`theHonestLogFallsBelowTheQuorum`), declared in the same three modules. The served log's
+  `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` and the three decided modules declare it.
+- The limit `quorumCanBeRestored` needs fewer admins than m with an active passkey in the log the honest
+  parties build on (`theHonestLogFallsBelowTheQuorum`), declared in the same six modules. The served log's
   `fewerAdminsThanTheQuorumRemain` is not that premise, because it excludes the case where every admin has lapsed.
+- `stallIsBounded` needs a stall in which the operator holds a seat: an admin who cannot act has a seat that lists
+  the operator's passkey (`theKeyLogStalls`), declared in the three decided modules.
 - `noRecoveryAfterAllAdminsLost` needs every admin passkey gone (`everyAdminPasskeyIsGone`), declared in
   `logDesignGenesisOnly`, the module that checks it.
 
@@ -2861,6 +3165,21 @@ The trust anchor key log:
   in `logAllQuorum1`), recovery shareholders R1 and R2, second passkeys, two colluding former admins, insider A1 (A1
   and A2 in `logAllTwoInsiders`), and recovery share R1 in the operator's hands (R1 and R2 in `logAllTwoShares`).
   Admin credentials valid for one step, logs of at most three entries, two operator moves.
+- **`logDecided` and its controls** (the decided key log against the operator with an insider): the bounds of
+  `logAll`, with `RenewalNeedsQuorum`, `RecoveryBelowQuorum`, m of at least 2 (`MinQuorum`), recovery shares that
+  m admins replace (`ShareRotation`) under a recovery threshold of their own (`RecoveryThreshold`), and honest parties
+  who build on the anchored log (`AnchorChecks`). No honest entry lists a passkey again once it is no longer active
+  (`FreshPasskeys`), and every admin who can act approves an honest entry. The honest admins replace R1 with R3, and
+  the operator logs its own share entry that names R1 and its own key. `logDecidedThreeAdmins` seats founders A1, A2
+  and A3 with m = 2, which the admins may raise to 3 and lower again, and `logDecidedFourAdmins` seats four. With three
+  entries a log holds the genesis and two more: a raise of m after a removal fits, but no entry after it. With four
+  admins the genesis, a raise of m to 4 and the operator's change of the insider stall the log, so each of the three
+  design modules reaches the stall (`theKeyLogStalls`).
+  `replaceShare` replaces R1 alone, so a second replacement of the shares is not modelled. The controls drop one rule each: `logDecidedUncheckedAnchoring` builds on the
+  honest parties' own record, `logDecidedQuorumByPasskey` counts passkeys, `logDecidedRelistsPasskeys` lists a
+  person's passkey again, and `logDecidedThreeAdminsSharedThreshold` gives recovery the m in force in the three-admin
+  module. Five admins or more are argued from four: the rules count admins and approvals, and nothing in them
+  depends on the names beyond their order.
 - **`logV200AllAttacks`** (2.0.0 against former, replaced and removed passkeys that sign any entry, and entries
   logged again): A1 and A2, recovery holder R1, m = 1, second passkeys, two colluding former admins, no insider, one
   operator move.
@@ -2913,9 +3232,12 @@ The evidence chain. Every module has one operator signature without the issuer d
 - `keylog.qnt` has no order within one instant. `replacedPasskeyApprovesNothing` counts a passkey as replaced when
   its owner replaced it by the instant it signed, so a removal and a rotation in the same instant count as one
   breach, not as a replaced passkey's approval.
-- In `keylog.qnt` a recovery seat lists the passkey its holder had before (`cur(p)` in `recover`), even one they
-  removed. A real recovery seats a new passkey. The operator loses a former passkey once the honest log lists it
-  again (`formerKey`), so the model treats it as new. Whether any verdict depends on this is not checked.
+- Without `FreshPasskeys`, in every module before the decisions, a recovery seat in `keylog.qnt` lists the passkey
+  its holder had before (`cur(p)` in `recover`), even one they removed. A real recovery seats a new passkey. The
+  operator loses a former passkey once the honest log lists it again (`formerKey`), so the model treats it as new.
+  Whether any verdict of those modules depends on this is not checked. With `FreshPasskeys` the seat lists a new
+  passkey (`seatKey`), and without it in the decided design only `honestEntriesListNoFormerKey` breaks
+  (`logDecidedRelistsPasskeys`, S63).
 
 ### Evidence tables
 
@@ -2976,26 +3298,31 @@ A cell gives the result of the property in that module: holds, breaks or no evid
 | --- | --- | --- | --- | --- |
 | A log a verifier accepts holds no entry approved by the operator's own passkey or self-approved by the operator, unless a passkey assertion by someone else seated the operator before it. | <a id="property-operatorAloneSeatsNoAdmin"></a>`operatorAloneSeatsNoAdmin` | guarantee | keylog | breaks in `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logCombinedMinimalNoPinning`<br>holds in `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
 | Every `passkey_revoked` entry in a log a verifier accepts was made by an honest party. | <a id="property-operatorAloneCannotEmptyAdmins"></a>`operatorAloneCannotEmptyAdmins` | guarantee | keylog | breaks in `logV200`, `logV200Pinned`<br>holds in `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
-| No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. | <a id="property-removedAdminApprovesNothingNew"></a>`removedAdminApprovesNothingNew` | guarantee | keylog | breaks in `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignNoAtCheck`, `logCombinedQuorumK1NoAtCheck`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`<br>holds in `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logAll`, `logAllNoWitness`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logReplayPasskeyJtiOnly` |
-| A verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. | <a id="property-pinnedVerifierRejectsFork"></a>`pinnedVerifierRejectsFork` | guarantee | keylog | breaks in `logV200`, `logCombinedMinimalNoPinning`, `logV200AllAttacks`<br>holds in `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly` |
+| No entry of an accepted log is approved, after a removal of its passkey (demotion, revocation, `passkey_revoked`) that the verifier has accepted and that stands before it in the log, by that passkey when it was not active in the honest log at the time it really signed. | <a id="property-removedAdminApprovesNothingNew"></a>`removedAdminApprovesNothingNew` | guarantee | keylog | breaks in `logV200`, `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignNoAtCheck`, `logCombinedQuorumK1NoAtCheck`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`<br>holds in `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logAll`, `logAllNoWitness`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
+| A verifier only accepts a log that extends the head it accepted before, and the first entry is the one it was configured with. | <a id="property-pinnedVerifierRejectsFork"></a>`pinnedVerifierRejectsFork` | guarantee | keylog | breaks in `logV200`, `logCombinedMinimalNoPinning`, `logV200AllAttacks`<br>holds in `logV200Pinned`, `logV200PinnedSignedRemovals`, `logDesignRecovery`, `logDesignGenesisOnly`, `logDesignNoAtCheck`, `logCombinedMinimal`, `logCombinedQuorum`, `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull`, `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
 | Every honest approval in an accepted log was made while its key was active in the honest log. | <a id="property-removalNotYetSeenIsWithheld"></a>`removalNotYetSeenIsWithheld` | limit | keylog | breaks in `logV200`, `logDesignRecovery`, `logDesignGenesisOnly`, `logCombinedMinimal`, `logCombinedMinimalNoPinning`, `logCombinedQuorum`, `logCombinedQuorumK1`, `logCombinedQuorumGenesisOnly`, `logCombinedFullNoWitness`, `logCombinedWitnessNoAtCheck`, `logCombinedFullNoAtCheck`<br>holds in `logCombinedWitness`, `logCombinedWitnessNoPinning`, `logCombinedFull` |
 | Once every admin key is gone, nobody is ever seated again. | <a id="property-noRecoveryAfterAllAdminsLost"></a>`noRecoveryAfterAllAdminsLost` | guarantee | keylog | holds in `logDesignGenesisOnly`, where `everyAdminPasskeyIsGone` is reached |
-| Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat. | <a id="property-acceptedLogIsHonest"></a>`acceptedLogIsHonest` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| The honest entries of a log a verifier accepts are the first entries of the honest log, in its order. | <a id="property-acceptedLogDropsNothing"></a>`acceptedLogDropsNothing` | guarantee | keylog | breaks in `logAllNoWitness`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| A log a verifier accepts holds every entry an honest party appended. | <a id="property-acceptedLogIsComplete"></a>`acceptedLogIsComplete` | guarantee | keylog | breaks in `logAllNoWitness`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| What a verifier derives from an accepted log is what the honest parties decided. | <a id="property-acceptedStateIsHonest"></a>`acceptedStateIsHonest` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRevokeByJti`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| An accepted log holds no credential the operator made beyond an insider's own entries. | <a id="property-operatorSeatsNoAdmin"></a>`operatorSeatsNoAdmin` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | <a id="property-operatorRemovesNoAdmin"></a>`operatorRemovesNoAdmin` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| An accepted log holds no change of m the operator made. | <a id="property-operatorChangesNoThreshold"></a>`operatorChangesNoThreshold` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllQuorumByPasskey`, `logAllQuorumSecurityLayerOnly`, `logReplayThresholdJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| No entry the operator made is accepted through a recovery share. | <a id="property-recoverySharesBelowQuorumSeatNobody"></a>`recoverySharesBelowQuorumSeatNobody` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllQuorumSecurityLayerOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed. | <a id="property-replacedPasskeyApprovesNothing"></a>`replacedPasskeyApprovesNothing` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
-| Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists. | <a id="property-quorumCountsAdmins"></a>`quorumCountsAdmins` | guarantee | keylog | breaks in `logAllQuorumByPasskey`<br>holds in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, where `aThresholdIsChanged` is reached<br>no evidence in `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`: they do not check `aThresholdIsChanged` |
-| An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their seat, or the removal of an own passkey. | <a id="property-belowQuorumApprovesOnlyOwnChanges"></a>`belowQuorumApprovesOnlyOwnChanges` | guarantee | keylog | breaks in `logAllNoAtCheck`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRecoveryBelowQuorum`<br>holds in `logAll`, `logAllRenewalNeedsQuorum`, where `anEntryIsLoggedBelowQuorum` is reached<br>no evidence in `logAllNoWitness`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorum1`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`: they do not check `anEntryIsLoggedBelowQuorum` |
-| No two entries of an accepted log carry the same signed content. | <a id="property-nothingIsLoggedTwice"></a>`nothingIsLoggedTwice` | guarantee | keylog | breaks in `logAllRelogInstructions`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey` |
-| While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry. | <a id="property-unchangedQuorumKeepsLogHonest"></a>`unchangedQuorumKeepsLogHonest` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllTwoInsiders`, `logAllTwoShares`, `logV200AllAttacks`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayPasskey` |
-| Every entry of an accepted log is honest whatever the admins did to m. | <a id="property-loweredQuorumKeepsLogHonest"></a>`loweredQuorumKeepsLogHonest` | limit | keylog | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey` |
-| No seat of an accepted log that ends later than its holder's seat before it was made by the operator. | <a id="property-operatorRenewsNoSeat"></a>`operatorRenewsNoSeat` | limit | keylog | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`<br>holds in `logAllRenewalNeedsQuorum`, where `anOperatorCredentialIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`: they do not check `anOperatorCredentialIsAcceptedAboveTheCompromise` |
-| While fewer admins than m have an active passkey in the honest log, the honest parties together can get a seat accepted for someone who has none. | <a id="property-quorumCanBeRestored"></a>`quorumCanBeRestored` | limit | keylog | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`<br>holds in `logAllRecoveryBelowQuorum`, where `theHonestLogFallsBelowTheQuorum` is reached<br>no evidence in `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`: they do not check `theHonestLogFallsBelowTheQuorum` |
+| Every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry, which changes the insider's passkeys and may renew their seat. | <a id="property-acceptedLogIsHonest"></a>`acceptedLogIsHonest` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| The honest entries of a log a verifier accepts are the first entries of the honest log, in its order. | <a id="property-acceptedLogDropsNothing"></a>`acceptedLogDropsNothing` | guarantee | keylog | breaks in `logAllNoWitness`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| A log a verifier accepts holds every entry an honest party appended. | <a id="property-acceptedLogIsComplete"></a>`acceptedLogIsComplete` | guarantee | keylog | breaks in `logAllNoWitness`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| What a verifier derives from an accepted log is what the honest parties decided. | <a id="property-acceptedStateIsHonest"></a>`acceptedStateIsHonest` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRevokeByJti`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| An accepted log holds no credential the operator made beyond an insider's own entries. | <a id="property-operatorSeatsNoAdmin"></a>`operatorSeatsNoAdmin` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| An accepted log holds no demotion, revocation or `passkey_revoked` entry the operator made beyond an insider's own entries. | <a id="property-operatorRemovesNoAdmin"></a>`operatorRemovesNoAdmin` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| An accepted log holds no change of m the operator made. | <a id="property-operatorChangesNoThreshold"></a>`operatorChangesNoThreshold` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllQuorumByPasskey`, `logAllQuorumSecurityLayerOnly`, `logReplayThresholdJtiOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| No entry the operator made is accepted through a recovery share. | <a id="property-recoverySharesBelowQuorumSeatNobody"></a>`recoverySharesBelowQuorumSeatNobody` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllQuorumSecurityLayerOnly`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| No entry the operator made is accepted through a passkey its owner had replaced or removed when it signed. | <a id="property-replacedPasskeyApprovesNothing"></a>`replacedPasskeyApprovesNothing` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`: `aLogIsAcceptedAboveTheCompromise` is never reached there |
+| Every entry of an accepted log that needs m approvals carries passing evidence of m different admins, each counted once however many passkeys their record lists. | <a id="property-quorumCountsAdmins"></a>`quorumCountsAdmins` | guarantee | keylog | breaks in `logAllQuorumByPasskey`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `aThresholdIsChanged` is reached<br>no evidence in `logDecided`: `aThresholdIsChanged` is never reached there<br>no evidence in `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`: they do not check `aThresholdIsChanged` |
+| An entry of an accepted log that was logged while fewer admins than m, but at least one, had an active passkey is an own entry of the admin who approved it, or a recovery. | <a id="property-belowQuorumApprovesOnlyOwnChanges"></a>`belowQuorumApprovesOnlyOwnChanges` | guarantee | keylog | breaks in `logAllNoAtCheck`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`<br>holds in `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `anEntryIsLoggedBelowQuorum` is reached<br>no evidence in `logAllNoWitness`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorum1`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logV200AllAttacks`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`: they do not check `anEntryIsLoggedBelowQuorum` |
+| No two entries of an accepted log carry the same signed content. | <a id="property-nothingIsLoggedTwice"></a>`nothingIsLoggedTwice` | guarantee | keylog | breaks in `logAllRelogInstructions`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`<br>holds in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
+| While the admins have not changed m, every entry of a log a verifier accepts was appended by an honest party, or is an insider's own entry. | <a id="property-unchangedQuorumKeepsLogHonest"></a>`unchangedQuorumKeepsLogHonest` | guarantee | keylog | breaks in `logAllNoWitness`, `logAllNoAtCheck`, `logAllBootstrapWhileEmpty`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllTwoInsiders`, `logAllTwoShares`, `logV200AllAttacks`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`, `logDecidedQuorumByPasskey`<br>holds in `logAll`, `logAllUnsignedPkRev`, `logAllNoPinning`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold` |
+| Every entry of an accepted log is honest whatever the admins did to m. | <a id="property-loweredQuorumKeepsLogHonest"></a>`loweredQuorumKeepsLogHonest` | limit | keylog | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logReplayThresholdJtiOnly`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskeyJtiOnly`, `logDecidedNoQuorumFloor`, `logDecidedQuorumByPasskey`<br>holds in `logReplayThreshold`, `logReplayRemoval`, `logReplayPasskey`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold` |
+| No seat of an accepted log that ends later than its holder's seat before it was made by the operator. | <a id="property-operatorRenewsNoSeat"></a>`operatorRenewsNoSeat` | limit | keylog | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllQuorumSecurityLayerOnly`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllRecoveryBelowQuorum`, `logV200AllAttacks`, `logDecidedNoRenewalQuorum`, `logDecidedQuorumByPasskey`<br>holds in `logAllRenewalNeedsQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `anOperatorCredentialIsAcceptedAboveTheCompromise` is reached<br>no evidence in `logAllQuorum1`, `logAllTwoInsiders`, `logAllTwoShares`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`: they do not check `anOperatorCredentialIsAcceptedAboveTheCompromise` |
+| While fewer admins than m have an active passkey in the log the honest parties build on, the honest parties together can get a seat accepted for someone who has none. | <a id="property-quorumCanBeRestored"></a>`quorumCanBeRestored` | limit | keylog | breaks in `logAll`, `logAllNoWitness`, `logAllNoAtCheck`, `logAllUnsignedPkRev`, `logAllBootstrapWhileEmpty`, `logAllNoPinning`, `logAllQuorumByPasskey`, `logAllPkRevBySingle`, `logAllRemovalByAnyKey`, `logAllRelogInstructions`, `logAllRevokeByJti`, `logAllTwoInsiders`, `logAllTwoShares`, `logAllRenewalNeedsQuorum`, `logReplayThreshold`, `logReplayThresholdJtiOnly`, `logDecidedRecoveryWhileEmpty`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold`<br>holds in `logAllRecoveryBelowQuorum`, `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `theHonestLogFallsBelowTheQuorum` is reached<br>no evidence in `logAllQuorum1`, `logAllQuorumSecurityLayerOnly`, `logV200AllAttacks`, `logReplayRemoval`, `logReplayRemovalJtiOnly`, `logReplayRemovalByJti`, `logReplayPasskey`, `logReplayPasskeyJtiOnly`, `logDecidedNoRenewalQuorum`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`: they do not check `theHonestLogFallsBelowTheQuorum` |
+| While at least m admins can approve with a passkey active in the log the honest parties build on (`heldByHonest`: with `FreshPasskeys` only the admins who can act), they can get a change of the recovery shares accepted that keeps as many shares as recovery needs, so a lost or leaked share does not stay in force. | <a id="property-sharesCanBeReplaced"></a>`sharesCanBeReplaced` | guarantee | keylog | breaks in `logDecidedFixedShares`, `logDecidedThreeAdminsSharedThreshold`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey` |
+| An accepted log holds no change of the recovery shares the operator made. | <a id="property-operatorChangesNoShares"></a>`operatorChangesNoShares` | guarantee | keylog | breaks in `logDecidedQuorumByPasskey`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`, where `aLogIsAcceptedAboveTheCompromise` is reached |
+| WitnessedLogReplays (`Witness`): the anchored log replays, so the witness never holds a log that no verifier can accept again. | <a id="property-witnessedLogReplays"></a>`witnessedLogReplays` | guarantee | keylog | breaks in `logDecidedUncheckedAnchoring`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedRelistsPasskeys`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
+| While the key log is stalled, every admin locked out has a seat that ends no later than the latest seat the honest parties gave them. | <a id="property-stallIsBounded"></a>`stallIsBounded` | guarantee | keylog | breaks in `logDecidedNoRenewalQuorum`, `logDecidedNoQuorumFloor`, `logDecidedQuorumByPasskey`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, where `theKeyLogStalls` is reached<br>no evidence in `logDecidedRecoveryWhileEmpty`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedRelistsPasskeys`, `logDecidedThreeAdminsSharedThreshold`: they do not check `theKeyLogStalls` |
+| An honest entry lists a passkey only if no earlier honest entry lists it or it is still active then. | <a id="property-honestEntriesListNoFormerKey"></a>`honestEntriesListNoFormerKey` | definitional | keylog | breaks in `logDecidedRelistsPasskeys`<br>holds in `logDecided`, `logDecidedThreeAdmins`, `logDecidedFourAdmins`, `logDecidedNoRenewalQuorum`, `logDecidedRecoveryWhileEmpty`, `logDecidedNoQuorumFloor`, `logDecidedFixedShares`, `logDecidedUncheckedAnchoring`, `logDecidedQuorumByPasskey`, `logDecidedThreeAdminsSharedThreshold` |
 | Every member credential that verifies carries a real passkey assertion by someone other than the operator. | <a id="property-noMemberWithoutOrgAdminPasskey"></a>`noMemberWithoutOrgAdminPasskey` | guarantee | chain | breaks in `chainUnverifiedApprover`, `chainCombinedFreshUnverifiedApprover`, `chainRemovalsUnverifiedApprover`, `chainInsiderOrgAdminOneTick`, `chainInsiderTrustAnchorOneTick`<br>holds in `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules`, `chainCombinedFullRemovalRuleOnly`, `chainCombinedFullSuccessorRule`, `chainCombinedFullRulesNoWitness`, `chainRemovals`, `chainRemovalsNoRuleB`, `chainRemovalsJunkCounted`, `chainRemovalsNoWitness`, `chainRemovalsByTimestamp`, `chainRemovalsByTimestampInclusive`, `chainRemovalsTaViaCredential`, `chainRotation`, `chainRotationNoRuleA`, `chainRotationJunkSuccessor`, `chainExpiry`, `chainExpiryNoWitness`, `chainOffboarding`, `chainOffboardingNoRuleC`, `chainTwoAdminsOneTick`, `chainTwoAdminsNoRuleBOneTick`, `chainInsiderNoneOneTick`, `chainInsiderOtherOrganisationOneTick`, `chainInsiderMemberOneTick`, `chainInsiderMemberNoTargetCheckOneTick`, `chainInsiderTrustAnchorQuorumOneTickOneMove`, `chainInsiderTrustAnchorOneTickOneMove`, `chainInsiderMemberJunkCounted`, `chainInsiderMemberJunkCountedOneTick`, `chainAllOneTick`<br>does not finish at these bounds: `chainTwoAdmins`, `chainTwoAdminsNoRuleB`, `chainInsiderNone`, `chainInsiderOrgAdmin`, `chainInsiderOtherOrganisation`, `chainInsiderMember`, `chainInsiderMemberNoTargetCheck`, `chainInsiderTrustAnchor`, `chainInsiderTrustAnchorQuorum`, `chainAll` |
 | Every organisation credential that verifies was approved by a trust anchor admin passkey, never forged by the operator alone. | <a id="property-noOrganisationWithoutTrustAnchorPasskey"></a>`noOrganisationWithoutTrustAnchorPasskey` | guarantee | chain | breaks in `chainUnverifiedApprover`<br>holds in `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedFresh`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedCrsetFresh`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules`, `chainCombinedFullRemovalRuleOnly`, `chainCombinedFullSuccessorRule`, `chainCombinedFullRulesNoWitness`, `chainCombinedFreshUnverifiedApprover`, `chainRemovals`, `chainRemovalsNoRuleB`, `chainRemovalsJunkCounted`, `chainRemovalsNoWitness`, `chainRemovalsByTimestamp`, `chainRemovalsByTimestampInclusive`, `chainRemovalsTaViaCredential`, `chainRemovalsUnverifiedApprover`, `chainRotation`, `chainRotationNoRuleA`, `chainRotationJunkSuccessor`, `chainExpiry`, `chainExpiryNoWitness`, `chainOffboarding`, `chainOffboardingNoRuleC`, `chainTwoAdminsOneTick`, `chainTwoAdminsNoRuleBOneTick`, `chainInsiderNoneOneTick`, `chainInsiderOrgAdminOneTick`, `chainInsiderOtherOrganisationOneTick`, `chainInsiderMemberOneTick`, `chainInsiderMemberNoTargetCheckOneTick`, `chainInsiderTrustAnchorOneTick`, `chainInsiderTrustAnchorQuorumOneTickOneMove`, `chainInsiderTrustAnchorOneTickOneMove`, `chainInsiderMemberJunkCounted`, `chainInsiderMemberJunkCountedOneTick`, `chainAllOneTick`<br>does not finish at these bounds: `chainTwoAdmins`, `chainTwoAdminsNoRuleB`, `chainInsiderNone`, `chainInsiderOrgAdmin`, `chainInsiderOtherOrganisation`, `chainInsiderMember`, `chainInsiderMemberNoTargetCheck`, `chainInsiderTrustAnchor`, `chainInsiderTrustAnchorQuorum`, `chainAll` |
 | Every verified credential that needs trust anchor authority and that the issuer did not check itself was approved by a passkey that was a trust anchor admin passkey at the credential's `iat`. | <a id="property-trustAnchorAuthorityNeedsActiveAdmin"></a>`trustAnchorAuthorityNeedsActiveAdmin` | guarantee | chain | breaks in `chainAt82c4c76`, `chainV200`, `chainV200NoTargetCheck`, `chainCombinedFresh`, `chainCombinedCrsetFresh`, `chainCombinedFullNoWitness`, `chainCombinedFullRulesNoWitness`, `chainRemovalsNoWitness`, `chainRemovalsByTimestampInclusive`, `chainRemovalsTaViaCredential`, `chainExpiryNoWitness`, `chainInsiderTrustAnchorOneTick`, `chainInsiderTrustAnchorOneTickOneMove`<br>holds in `chainDesign`, `chainDesignOrgLogs`, `chainCombinedMinimal`, `chainCombinedOrgLogs`, `chainCombinedCrset`, `chainCombinedWitness`, `chainCombinedFull`, `chainCombinedSuccessorRule`, `chainCombinedRules`, `chainCombinedRulesInstructions`, `chainCombinedFullRules`, `chainCombinedFullRemovalRuleOnly`, `chainCombinedFullSuccessorRule`, `chainRemovals`, `chainRemovalsNoRuleB`, `chainRemovalsJunkCounted`, `chainRemovalsByTimestamp`, `chainRemovalsUnverifiedApprover`, `chainRotation`, `chainRotationNoRuleA`, `chainRotationJunkSuccessor`, `chainExpiry`, `chainOffboarding`, `chainOffboardingNoRuleC`, `chainTwoAdminsOneTick`, `chainTwoAdminsNoRuleBOneTick`, `chainInsiderNoneOneTick`, `chainInsiderOrgAdminOneTick`, `chainInsiderOtherOrganisationOneTick`, `chainInsiderMemberOneTick`, `chainInsiderMemberNoTargetCheckOneTick`, `chainInsiderTrustAnchorQuorumOneTickOneMove`, `chainInsiderMemberJunkCounted`, `chainInsiderMemberJunkCountedOneTick`, `chainAllOneTick`<br>does not finish at these bounds: `chainTwoAdmins`, `chainTwoAdminsNoRuleB`, `chainInsiderNone`, `chainInsiderOrgAdmin`, `chainInsiderOtherOrganisation`, `chainInsiderMember`, `chainInsiderMemberNoTargetCheck`, `chainInsiderTrustAnchor`, `chainInsiderTrustAnchorQuorum`, `chainAll` |
@@ -3087,6 +3414,17 @@ A cell gives the result of the property in that module: holds, breaks or no evid
 | `logReplayRemovalByJti` | 236939 | 407271 | 8 |
 | `logReplayPasskey` | 44222 | 72203 | 9 |
 | `logReplayPasskeyJtiOnly` | 48199 | 78102 | 9 |
+| `logDecided` | 9223 | 16106 | 7 |
+| `logDecidedThreeAdmins` | 22467 | 46942 | 7 |
+| `logDecidedFourAdmins` | 38471 | 102265 | 7 |
+| `logDecidedNoRenewalQuorum` | 11446 | 19510 | 7 |
+| `logDecidedRecoveryWhileEmpty` | 8950 | 15596 | 7 |
+| `logDecidedNoQuorumFloor` | 11899 | 21094 | 7 |
+| `logDecidedFixedShares` | 8293 | 13334 | 7 |
+| `logDecidedUncheckedAnchoring` | 9742 | 16810 | 7 |
+| `logDecidedRelistsPasskeys` | 9163 | 15988 | 7 |
+| `logDecidedQuorumByPasskey` | 9970 | 17296 | 7 |
+| `logDecidedThreeAdminsSharedThreshold` | 22413 | 84063 | 7 |
 | `chainRemovals` | 43852 | 43870 | 9 |
 | `chainRemovalsNoRuleB` | 43852 | 43870 | 9 |
 | `chainRemovalsJunkCounted` | 43852 | 43870 | 9 |
@@ -3132,6 +3470,7 @@ A cell gives the result of the property in that module: holds, breaks or no evid
 [c-keylog-attacks]: passkey-evidence-states.md#the-trust-anchor-key-log-against-everything-the-operator-can-do
 [c-renewal-quorum]: passkey-evidence-states.md#an-insiders-seat-with-m-approvals-needed-for-every-renewal
 [c-recovery-below-quorum]: passkey-evidence-states.md#recovery-while-fewer-admins-than-m-remain
+[c-keylog-decided]: passkey-evidence-states.md#the-decided-design-two-admins-never-stuck
 [c-replay-threshold]: passkey-evidence-states.md#a-change-of-m-logged-again
 [c-replay-removal]: passkey-evidence-states.md#a-revocation-logged-again
 [c-replay-passkey]: passkey-evidence-states.md#a-passkey-removal-logged-again

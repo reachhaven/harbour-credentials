@@ -683,7 +683,10 @@ function table(plan: Plan): string {
     const word = verdict(kind, r.verdicts, name);
     // A guarantee whose premise the module does not reach holds vacuously: the table says so instead of "holds".
     const why = word === "no evidence" ? `: \`${PREMISES[name]}\` ${r.verdicts[PREMISES[name]] === false ? "never reached" : "not in this record"}` : "";
-    return `| ${statement(plan.spec, name)} | \`${name}\` | ${kind} | ${word}${why} |`;
+    const says = statement(plan.spec, name, false, plan.main);
+    const claimed = /\b(never|not) reached\b/i.test(says) ? "never reached" : /\breached\b/i.test(says) ? "reached" : undefined;
+    if (kind === "observation" && claimed && claimed !== word) problems.push(`${plan.main}: the comment of ${name} says ${claimed}, the record ${word}`);
+    return `| ${says} | \`${name}\` | ${kind} | ${word}${why} |`;
   });
   return [
     `Module \`${plan.main}\`: ${r.states} reachable states${r.transitions === undefined ? "" : ` and ${r.transitions} transitions`}. ` +

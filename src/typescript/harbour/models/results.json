@@ -1,6 +1,6 @@
 {
   "logV200": {
-    "fingerprint": "21457616d8066083",
+    "fingerprint": "db0e1a53af3d45ec",
     "states": 101365,
     "transitions": 1657481,
     "depth": 9,
@@ -18,7 +18,7 @@
     }
   },
   "logV200Pinned": {
-    "fingerprint": "ab86087b6879542b",
+    "fingerprint": "aeb08366bdfc2f22",
     "states": 18759,
     "transitions": 175577,
     "depth": 9,
@@ -35,7 +35,7 @@
     }
   },
   "logV200PinnedSignedRemovals": {
-    "fingerprint": "283bc5f2c3c1a354",
+    "fingerprint": "0d7159f63ef5994b",
     "states": 11676,
     "transitions": 84159,
     "depth": 9,
@@ -52,7 +52,7 @@
     }
   },
   "logDesignRecovery": {
-    "fingerprint": "ae0348bbd3f5273c",
+    "fingerprint": "594162fa5d6e22d7",
     "states": 7338,
     "transitions": 54528,
     "depth": 9,
@@ -71,7 +71,7 @@
     }
   },
   "logDesignGenesisOnly": {
-    "fingerprint": "87c7d569d1caa9f6",
+    "fingerprint": "5b6d6b01ae139824",
     "states": 5764,
     "transitions": 43683,
     "depth": 9,
@@ -92,7 +92,7 @@
     }
   },
   "logDesignNoAtCheck": {
-    "fingerprint": "aaa22fc206cfb33c",
+    "fingerprint": "15ca230813aae923",
     "states": 8836,
     "transitions": 62933,
     "depth": 9,
@@ -211,7 +211,7 @@
     }
   },
   "logCombinedMinimal": {
-    "fingerprint": "2aff721b92e3985c",
+    "fingerprint": "2a10f08848f41774",
     "states": 10901,
     "transitions": 168440,
     "depth": 9,
@@ -231,7 +231,7 @@
     }
   },
   "logCombinedMinimalNoPinning": {
-    "fingerprint": "092f7174a1941475",
+    "fingerprint": "d72bb47c944447b9",
     "states": 51153,
     "transitions": 1078855,
     "depth": 9,
@@ -251,7 +251,7 @@
     }
   },
   "logCombinedQuorum": {
-    "fingerprint": "3a296675f3b8d796",
+    "fingerprint": "bb369fc3e8a3c359",
     "states": 26421,
     "transitions": 561132,
     "depth": 9,
@@ -274,7 +274,7 @@
     }
   },
   "logCombinedQuorumK1": {
-    "fingerprint": "a98078cd4eea2cfc",
+    "fingerprint": "c0a00851043d49bf",
     "states": 107256,
     "transitions": 1545945,
     "depth": 9,
@@ -293,7 +293,7 @@
     }
   },
   "logCombinedQuorumK1NoAtCheck": {
-    "fingerprint": "e97d16a249ce022c",
+    "fingerprint": "313a76804e5be550",
     "states": 129538,
     "transitions": 1675863,
     "depth": 9,
@@ -312,7 +312,7 @@
     }
   },
   "logCombinedQuorumGenesisOnly": {
-    "fingerprint": "8b79f33a043aef36",
+    "fingerprint": "d1e48cdac3ecc665",
     "states": 116362,
     "transitions": 1689768,
     "depth": 9,
@@ -331,7 +331,7 @@
     }
   },
   "logCombinedWitness": {
-    "fingerprint": "b6e297b7aff1fba9",
+    "fingerprint": "8024bb2d218c238a",
     "states": 6309,
     "transitions": 109620,
     "depth": 9,
@@ -351,7 +351,7 @@
     }
   },
   "logCombinedWitnessNoPinning": {
-    "fingerprint": "5d967b6cc5d90913",
+    "fingerprint": "12bda6412efd3191",
     "states": 6309,
     "transitions": 110570,
     "depth": 9,
@@ -371,7 +371,7 @@
     }
   },
   "logCombinedFull": {
-    "fingerprint": "5d0dd8c5c2115552",
+    "fingerprint": "70331751b98d49dc",
     "states": 21273,
     "transitions": 393326,
     "depth": 9,
@@ -394,7 +394,7 @@
     }
   },
   "logCombinedFullNoWitness": {
-    "fingerprint": "2bb7e124c8c443d5",
+    "fingerprint": "5d6fab46aafdd392",
     "states": 29306,
     "transitions": 576000,
     "depth": 9,
@@ -413,7 +413,7 @@
     }
   },
   "logCombinedWitnessNoAtCheck": {
-    "fingerprint": "9490d88f2c87c4f4",
+    "fingerprint": "eeda42683ee557a2",
     "states": 7168,
     "transitions": 113751,
     "depth": 9,
@@ -428,7 +428,7 @@
     }
   },
   "logCombinedFullNoAtCheck": {
-    "fingerprint": "bb60b2f928729d02",
+    "fingerprint": "c7ce6f75b97ac98e",
     "states": 21905,
     "transitions": 397390,
     "depth": 9,
@@ -888,7 +888,7 @@
     }
   },
   "logAll": {
-    "fingerprint": "41b5e3f25fee4451",
+    "fingerprint": "8b4d62e1ffef8512",
     "states": 14013,
     "transitions": 22344,
     "depth": 7,
@@ -939,7 +939,7 @@
     }
   },
   "logAllNoWitness": {
-    "fingerprint": "e48570afc4dfacc4",
+    "fingerprint": "74e8078a13e21ef6",
     "states": 648253,
     "transitions": 1436375,
     "depth": 9,
@@ -970,7 +970,7 @@
     }
   },
   "logAllNoAtCheck": {
-    "fingerprint": "aaa8dbb301677287",
+    "fingerprint": "4fcbad4d0ef008eb",
     "states": 23543,
     "transitions": 35651,
     "depth": 7,
@@ -1001,7 +1001,7 @@
     }
   },
   "logAllUnsignedPkRev": {
-    "fingerprint": "eef76faa6cacf46c",
+    "fingerprint": "17019b59980ba1c2",
     "states": 12585,
     "transitions": 21283,
     "depth": 7,
@@ -1032,7 +1032,7 @@
     }
   },
   "logAllBootstrapWhileEmpty": {
-    "fingerprint": "38599badc4407799",
+    "fingerprint": "80638710ddc3ecff",
     "states": 14109,
     "transitions": 22368,
     "depth": 7,
@@ -1063,7 +1063,7 @@
     }
   },
   "logAllNoPinning": {
-    "fingerprint": "e45bbe12ac5f3548",
+    "fingerprint": "ee07a9a163907a43",
     "states": 14013,
     "transitions": 33594,
     "depth": 7,
@@ -1094,7 +1094,7 @@
     }
   },
   "logAllQuorumByPasskey": {
-    "fingerprint": "f205e9ad600a57ca",
+    "fingerprint": "ae8301e3464bae44",
     "states": 14832,
     "transitions": 23532,
     "depth": 7,
@@ -1125,7 +1125,7 @@
     }
   },
   "logAllPkRevBySingle": {
-    "fingerprint": "47558d039b75e81a",
+    "fingerprint": "df75c70133f10d80",
     "states": 22794,
     "transitions": 35357,
     "depth": 7,
@@ -1156,7 +1156,7 @@
     }
   },
   "logAllQuorum1": {
-    "fingerprint": "52f6cb0906f07cb5",
+    "fingerprint": "63be5762bf87528c",
     "states": 177763,
     "transitions": 260161,
     "depth": 7,
@@ -1187,7 +1187,7 @@
     }
   },
   "logAllQuorumSecurityLayerOnly": {
-    "fingerprint": "a27afe23aeecc6d1",
+    "fingerprint": "8e220da7dad3daa0",
     "states": 157315,
     "transitions": 233967,
     "depth": 7,
@@ -1218,7 +1218,7 @@
     }
   },
   "logAllRemovalByAnyKey": {
-    "fingerprint": "6c59dae1aab589e9",
+    "fingerprint": "3cf1fd7279bcd4a0",
     "states": 15559,
     "transitions": 24556,
     "depth": 7,
@@ -1249,7 +1249,7 @@
     }
   },
   "logAllRelogInstructions": {
-    "fingerprint": "a340e8fa89b5b749",
+    "fingerprint": "c6cd91add3582f48",
     "states": 14049,
     "transitions": 22397,
     "depth": 7,
@@ -1280,7 +1280,7 @@
     }
   },
   "logAllRevokeByJti": {
-    "fingerprint": "121aff04b1a7826b",
+    "fingerprint": "c6d12b3723bf9178",
     "states": 14013,
     "transitions": 22344,
     "depth": 7,
@@ -1311,7 +1311,7 @@
     }
   },
   "logAllTwoInsiders": {
-    "fingerprint": "7c622eefa6367277",
+    "fingerprint": "97cc3476c22210b3",
     "states": 55417,
     "transitions": 84281,
     "depth": 7,
@@ -1342,7 +1342,7 @@
     }
   },
   "logAllTwoShares": {
-    "fingerprint": "95466fe374db59a2",
+    "fingerprint": "0225d4499eae5d79",
     "states": 15354,
     "transitions": 24226,
     "depth": 7,
@@ -1373,7 +1373,7 @@
     }
   },
   "logAllRenewalNeedsQuorum": {
-    "fingerprint": "5015a735c3a5ee6c",
+    "fingerprint": "93247e96750c5bbd",
     "states": 11788,
     "transitions": 19030,
     "depth": 7,
@@ -1422,7 +1422,7 @@
     }
   },
   "logAllRecoveryBelowQuorum": {
-    "fingerprint": "b61aae7f99da78e4",
+    "fingerprint": "d9d9af4d85e9c274",
     "states": 13613,
     "transitions": 21862,
     "depth": 7,
@@ -1437,7 +1437,7 @@
       "recoverySharesBelowQuorumSeatNobody": true,
       "replacedPasskeyApprovesNothing": true,
       "quorumCountsAdmins": true,
-      "belowQuorumApprovesOnlyOwnChanges": false,
+      "belowQuorumApprovesOnlyOwnChanges": true,
       "nothingIsLoggedTwice": true,
       "pinnedVerifierRejectsFork": true,
       "removedAdminApprovesNothingNew": true,
@@ -1473,7 +1473,7 @@
     }
   },
   "logV200AllAttacks": {
-    "fingerprint": "c5ed229089ea995e",
+    "fingerprint": "7501fc652d385216",
     "states": 21963,
     "transitions": 262586,
     "depth": 8,
@@ -1504,7 +1504,7 @@
     }
   },
   "logReplayThreshold": {
-    "fingerprint": "052c4cbbb3598320",
+    "fingerprint": "9b5e534e00c68863",
     "states": 88274,
     "transitions": 168515,
     "depth": 8,
@@ -1536,7 +1536,7 @@
     }
   },
   "logReplayThresholdJtiOnly": {
-    "fingerprint": "3baeb1584041448b",
+    "fingerprint": "724a975bd34e6102",
     "states": 93107,
     "transitions": 176599,
     "depth": 8,
@@ -1567,7 +1567,7 @@
     }
   },
   "logReplayRemoval": {
-    "fingerprint": "2b47b23d6f788299",
+    "fingerprint": "d2f6ff65b52028f5",
     "states": 230975,
     "transitions": 397559,
     "depth": 8,
@@ -1599,7 +1599,7 @@
     }
   },
   "logReplayRemovalJtiOnly": {
-    "fingerprint": "a7f620a1c26092bc",
+    "fingerprint": "c2d4970a9c1463b4",
     "states": 236939,
     "transitions": 407271,
     "depth": 8,
@@ -1630,7 +1630,7 @@
     }
   },
   "logReplayRemovalByJti": {
-    "fingerprint": "ab0b81dcdb4ffb4a",
+    "fingerprint": "de0fdb99000caf3a",
     "states": 236939,
     "transitions": 407271,
     "depth": 8,
@@ -1661,7 +1661,7 @@
     }
   },
   "logReplayPasskey": {
-    "fingerprint": "0b97e3689855d45a",
+    "fingerprint": "e3e0a9a412ba6068",
     "states": 44222,
     "transitions": 72203,
     "depth": 9,
@@ -1693,7 +1693,7 @@
     }
   },
   "logReplayPasskeyJtiOnly": {
-    "fingerprint": "8c99b3a9679f2526",
+    "fingerprint": "b3596af8984bfa10",
     "states": 48199,
     "transitions": 78102,
     "depth": 9,
@@ -1717,6 +1717,470 @@
       "operatorRenewsNoSeat": true,
       "quorumCanBeRestored": true,
       "aSecondAdminIsSeated": false,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
+  "logDecided": {
+    "fingerprint": "8b1906f4e82f5e27",
+    "states": 9223,
+    "transitions": 16106,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": true,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": true,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true,
+      "recoveryByShareholders": true,
+      "aThresholdIsChanged": false,
+      "aChangedThresholdApplies": false,
+      "aSeatIsApprovedByQuorum": true,
+      "aSecondPasskeyIsAdded": true,
+      "aLostPasskeyIsReplacedBySecond": true,
+      "anAdminRemovesTheirOwnPasskey": true,
+      "anAdminCredentialIsRenewed": true,
+      "theOperatorChangesAnInsidersPasskeys": true,
+      "anInsiderIsLockedOut": true,
+      "theKeyLogStalls": true,
+      "anInsiderIsRemovedByTheQuorum": true,
+      "aLockedOutInsiderIsRemoved": false,
+      "fewerAdminsThanTheQuorumRemain": true,
+      "anEntryIsLoggedBelowQuorum": true,
+      "theOperatorRenewsALockedOutSeat": false,
+      "recoveryFollowsALockout": true,
+      "aRecoveryLeavesTheLogBelowQuorum": true,
+      "theQuorumIsRestoredAfterARecovery": true,
+      "theHonestLogFallsBelowTheQuorum": true,
+      "anOperatorCredentialIsAcceptedAboveTheCompromise": true,
+      "aRecoveryShareIsReplaced": true
+    }
+  },
+  "logDecidedThreeAdmins": {
+    "fingerprint": "a55ed5b465cf94c9",
+    "states": 22467,
+    "transitions": 46942,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": true,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": true,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true,
+      "recoveryByShareholders": true,
+      "aThresholdIsChanged": true,
+      "aChangedThresholdApplies": true,
+      "aSeatIsApprovedByQuorum": true,
+      "aSecondPasskeyIsAdded": true,
+      "aLostPasskeyIsReplacedBySecond": true,
+      "anAdminRemovesTheirOwnPasskey": true,
+      "anAdminCredentialIsRenewed": true,
+      "theOperatorChangesAnInsidersPasskeys": true,
+      "anInsiderIsLockedOut": true,
+      "theKeyLogStalls": true,
+      "anInsiderIsRemovedByTheQuorum": true,
+      "aLockedOutInsiderIsRemoved": true,
+      "fewerAdminsThanTheQuorumRemain": true,
+      "anEntryIsLoggedBelowQuorum": true,
+      "theOperatorRenewsALockedOutSeat": false,
+      "recoveryFollowsALockout": true,
+      "aRecoveryLeavesTheLogBelowQuorum": true,
+      "theQuorumIsRestoredAfterARecovery": true,
+      "theHonestLogFallsBelowTheQuorum": true,
+      "anOperatorCredentialIsAcceptedAboveTheCompromise": true,
+      "aRecoveryShareIsReplaced": true,
+      "aRecoveryFollowsARaiseAboveTheShares": true
+    }
+  },
+  "logDecidedFourAdmins": {
+    "fingerprint": "0d24cbe3ec80c8ad",
+    "states": 38471,
+    "transitions": 102265,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": true,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": true,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true,
+      "recoveryByShareholders": true,
+      "aThresholdIsChanged": true,
+      "aChangedThresholdApplies": true,
+      "aSeatIsApprovedByQuorum": true,
+      "aSecondPasskeyIsAdded": true,
+      "aLostPasskeyIsReplacedBySecond": true,
+      "anAdminRemovesTheirOwnPasskey": true,
+      "anAdminCredentialIsRenewed": true,
+      "theOperatorChangesAnInsidersPasskeys": true,
+      "anInsiderIsLockedOut": true,
+      "theKeyLogStalls": true,
+      "anInsiderIsRemovedByTheQuorum": true,
+      "aLockedOutInsiderIsRemoved": true,
+      "fewerAdminsThanTheQuorumRemain": true,
+      "anEntryIsLoggedBelowQuorum": true,
+      "theOperatorRenewsALockedOutSeat": false,
+      "recoveryFollowsALockout": true,
+      "aRecoveryLeavesTheLogBelowQuorum": true,
+      "theQuorumIsRestoredAfterARecovery": true,
+      "theHonestLogFallsBelowTheQuorum": true,
+      "anOperatorCredentialIsAcceptedAboveTheCompromise": true,
+      "aRecoveryShareIsReplaced": true,
+      "aRecoveryFollowsARaiseAboveTheShares": true
+    }
+  },
+  "logDecidedNoRenewalQuorum": {
+    "fingerprint": "adfb94705d1108d2",
+    "states": 11446,
+    "transitions": 19510,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": false,
+      "quorumCanBeRestored": true,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": false,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
+  "logDecidedRecoveryWhileEmpty": {
+    "fingerprint": "8082187f478e0978",
+    "states": 8950,
+    "transitions": 15596,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": false,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": true,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
+  "logDecidedNoQuorumFloor": {
+    "fingerprint": "6fa2f21c35dcbf25",
+    "states": 11899,
+    "transitions": 21094,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": false,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": true,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": false,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
+  "logDecidedFixedShares": {
+    "fingerprint": "90095ca50eae0e1b",
+    "states": 8293,
+    "transitions": 13334,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": true,
+      "sharesCanBeReplaced": false,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": true,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
+  "logDecidedUncheckedAnchoring": {
+    "fingerprint": "86fee9555d9255bc",
+    "states": 9742,
+    "transitions": 16810,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": true,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": false,
+      "stallIsBounded": true,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
+  "logDecidedRelistsPasskeys": {
+    "fingerprint": "87d08ef733f5fb8c",
+    "states": 9163,
+    "transitions": 15988,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": true,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": true,
+      "honestEntriesListNoFormerKey": false,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
+  "logDecidedQuorumByPasskey": {
+    "fingerprint": "9803f105712af06d",
+    "states": 9970,
+    "transitions": 17296,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": false,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": false,
+      "operatorSeatsNoAdmin": false,
+      "operatorRemovesNoAdmin": false,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": false,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": false,
+      "loweredQuorumKeepsLogHonest": false,
+      "operatorRenewsNoSeat": false,
+      "quorumCanBeRestored": false,
+      "sharesCanBeReplaced": true,
+      "operatorChangesNoShares": false,
+      "witnessedLogReplays": true,
+      "stallIsBounded": false,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
+      "aPasskeyIsRotated": true,
+      "anAdminIsRemoved": true,
+      "theVerifierFollowsTheLog": true,
+      "aLogIsAcceptedAboveTheCompromise": true
+    }
+  },
+  "logDecidedThreeAdminsSharedThreshold": {
+    "fingerprint": "d57852872c115e72",
+    "states": 22413,
+    "transitions": 84063,
+    "depth": 7,
+    "verdicts": {
+      "acceptedLogIsHonest": true,
+      "acceptedLogDropsNothing": true,
+      "acceptedLogIsComplete": true,
+      "acceptedStateIsHonest": true,
+      "operatorSeatsNoAdmin": true,
+      "operatorRemovesNoAdmin": true,
+      "operatorChangesNoThreshold": true,
+      "recoverySharesBelowQuorumSeatNobody": true,
+      "replacedPasskeyApprovesNothing": true,
+      "quorumCountsAdmins": true,
+      "belowQuorumApprovesOnlyOwnChanges": true,
+      "nothingIsLoggedTwice": true,
+      "pinnedVerifierRejectsFork": true,
+      "removedAdminApprovesNothingNew": true,
+      "unchangedQuorumKeepsLogHonest": true,
+      "loweredQuorumKeepsLogHonest": true,
+      "operatorRenewsNoSeat": true,
+      "quorumCanBeRestored": false,
+      "sharesCanBeReplaced": false,
+      "operatorChangesNoShares": true,
+      "witnessedLogReplays": true,
+      "stallIsBounded": true,
+      "honestEntriesListNoFormerKey": true,
+      "aSecondAdminIsSeated": true,
       "aPasskeyIsRotated": true,
       "anAdminIsRemoved": true,
       "theVerifierFollowsTheLog": true,

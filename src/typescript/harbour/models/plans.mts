@@ -183,10 +183,24 @@ export const LOG_ALL = [
   "removedAdminApprovesNothingNew",
   "unchangedQuorumKeepsLogHonest",
 ];
-/** What the key log design does not withstand, checked to break in the design itself. */
+/**
+ * What the key log design before the decisions does not withstand, checked to break in `logAll`. The decided design
+ * (`logDecided`) closes all three: each of its controls drops the rule that closes one.
+ */
 export const LOG_LIMITS = ["loweredQuorumKeepsLogHonest", "operatorRenewsNoSeat", "quorumCanBeRestored"];
+/**
+ * The guarantees the decided family alone checks: the recovery shares a `Shares` entry replaces, the anchored log,
+ * which no entry that fails the chain check makes unreplayable, the one stall left, which ends with the seat the
+ * honest parties gave, and the passkeys no honest entry lists again.
+ */
+export const LOG_DECIDED = [
+  "sharesCanBeReplaced", "operatorChangesNoShares", "witnessedLogReplays", "stallIsBounded", "honestEntriesListNoFormerKey",
+];
 
-/** The key log properties stated under `quorumExceedsCompromise` (`claimed implies ...` in keylog.qnt). */
+/**
+ * The key log properties stated under `quorumExceedsCompromise` (`claimed implies ...` in keylog.qnt), except
+ * `operatorChangesNoShares`, which only the decided modules check (`LOG_DECIDED`); `PREMISES` maps it on its own.
+ */
 const CLAIMED = [
   "acceptedLogIsHonest", "acceptedLogDropsNothing", "acceptedLogIsComplete", "acceptedStateIsHonest",
   "operatorSeatsNoAdmin", "operatorRemovesNoAdmin", "operatorChangesNoThreshold", "recoverySharesBelowQuorumSeatNobody",
@@ -212,11 +226,16 @@ export const PREMISES: Record<string, string> = {
   offboardedOrganisationApprovesNothingNew: "anOrganisationIsOffboarded",
   noRecoveryAfterAllAdminsLost: "everyAdminPasskeyIsGone",
   quorumCanBeRestored: "theHonestLogFallsBelowTheQuorum",
+  // A stall in which the operator holds a seat: an admin who cannot act has a seat that lists the operator's passkey.
+  // Only the decided modules declare it.
+  stallIsBounded: "theKeyLogStalls",
   // Every keylog module declares it: it is an observation of the shared module.
   ...Object.fromEntries(CLAIMED.map((name) => [name, "aLogIsAcceptedAboveTheCompromise"])),
   // After the spread, which would set the weaker premise: a log above the compromise that holds a credential the
-  // operator made. Only `logAll` and the two candidate modules declare it.
+  // operator made. `logAll`, `logAllRenewalNeedsQuorum`, `logAllRecoveryBelowQuorum` and the three decided modules
+  // declare it.
   operatorRenewsNoSeat: "anOperatorCredentialIsAcceptedAboveTheCompromise",
+  operatorChangesNoShares: "aLogIsAcceptedAboveTheCompromise",
 };
 
 const BAN_LOG = "A ban over the entries of an accepted log: its narrower premise is the attack it bans. The shared observation `theVerifierFollowsTheLog`, which every plan expects reached, shows logs beyond the genesis accepted.";
@@ -236,6 +255,9 @@ export const NO_PREMISE: Record<string, string> = {
   pinnedVerifierRejectsFork: BAN_LOG,
   nothingIsLoggedTwice: BAN_LOG,
   unchangedQuorumKeepsLogHonest: "Its premise, an accepted log while the admins have not changed m, holds from the genesis on.",
+  witnessedLogReplays: "It holds from the genesis on: the genesis entry replays, and it needs no premise about the operator.",
+  honestEntriesListNoFormerKey: "It is about the honest parties alone and holds from the genesis on; `logDecidedRelistsPasskeys` shows that it can break.",
+  sharesCanBeReplaced: "Its premise, at least m admins who can approve with a passkey active in the log the honest parties build on, holds from the genesis on: the genesis seats m founders.",
   removalNotYetSeenIsWithheld: OPEN,
   loweredQuorumKeepsLogHonest: OPEN,
   noMemberWithoutOrgAdminPasskey: BAN_CHAIN,
@@ -281,6 +303,9 @@ export const CHAIN_ALL = [
 // a module that only needs `unreached` passes `undefined` to stay unplanned.
 const logAll = (main: string, violated?: string[], unreached: string[] = []): Plan => ({
   spec: "keylog.qnt", main, invariants: [...LOG_ALL, ...LOG_LIMITS], violated: violated ?? [], unreached, chart: true, unplanned: !violated,
+});
+const logDecided = (main: string, violated?: string[], unreached: string[] = []): Plan => ({
+  ...logAll(main, violated, unreached), invariants: [...LOG_ALL, ...LOG_LIMITS, ...LOG_DECIDED],
 });
 const chainAll = (main: string, violated?: string[], unreached: string[] = []): Plan => ({
   spec: "chain.qnt", main, invariants: CHAIN_ALL, violated: violated ?? [], unreached, chart: true, unplanned: !violated,
@@ -462,12 +487,12 @@ const SECOND: Plan[] = [
   // compromise. m stays 2 with two admins, as in logAll.
   logAll("logAllTwoShares", ["unchangedQuorumKeepsLogHonest", "loweredQuorumKeepsLogHonest", "quorumCanBeRestored"],
     ["aLogIsAcceptedAboveTheCompromise"]),
-  // The candidate rules: a renewal needs m approvals; recovery is open while fewer admins than m remain.
-  // The candidate closes the renewal only: m can still be lowered, and below m nothing honest seats another admin.
+  // The decided rules, one at a time: a renewal needs m approvals; recovery is open while fewer admins than m remain.
+  // The first closes the renewal only: m can still be lowered, and below m nothing honest seats another admin.
   logAll("logAllRenewalNeedsQuorum", ["loweredQuorumKeepsLogHonest", "quorumCanBeRestored"],
     ["aLockedOutInsiderIsRemoved", "theOperatorRenewsALockedOutSeat"]),
-  // The candidate restores m by recovery: a recovery below m is no own entry, by the rule. The other two limits stay.
-  logAll("logAllRecoveryBelowQuorum", ["loweredQuorumKeepsLogHonest", "operatorRenewsNoSeat", "belowQuorumApprovesOnlyOwnChanges"],
+  // The second restores m by recovery. The other two limits stay.
+  logAll("logAllRecoveryBelowQuorum", ["loweredQuorumKeepsLogHonest", "operatorRenewsNoSeat"],
     ["aLockedOutInsiderIsRemoved"]),
   // 2.0.0 against every capability that needs no insider: without pinning or a witness the operator forks and drops
   // entries, removes a passkey alone and logs its own seat signed by a replaced passkey, and an entry logged again
@@ -506,6 +531,41 @@ const SECOND: Plan[] = [
     "acceptedLogIsHonest", "acceptedLogDropsNothing", "acceptedLogIsComplete", "acceptedStateIsHonest", "operatorRemovesNoAdmin",
     "nothingIsLoggedTwice", "unchangedQuorumKeepsLogHonest", "loweredQuorumKeepsLogHonest",
   ], ["aSecondAdminIsSeated"]),
+
+  // The decided design: every limit of `logAll` is closed, and each control drops the rule that closes one.
+  logDecided("logDecided", [], [
+    // With two admins m may be neither below 2 nor above 2.
+    "aThresholdIsChanged", "aChangedThresholdApplies",
+    // With n = m the other admin is below m once the insider is locked out; the seat lapses and recovery follows.
+    "aLockedOutInsiderIsRemoved",
+    // A renewal needs m approvals.
+    "theOperatorRenewsALockedOutSeat",
+  ]),
+  // Three admins, m = 2: the other two remove a locked-out insider at once. No chart: more than twice the states of
+  // `logDecided`, and a box per standing of three admins.
+  { ...logDecided("logDecidedThreeAdmins", [], ["theOperatorRenewsALockedOutSeat"]), chart: false },
+  // Four admins, the bounds and observations of three: every larger n must work. m may be raised to 3 or 4; with
+  // n = m = 4 the genesis, the change of m and the operator's change of the insider stall the log, and the stall
+  // ends with the insider's honest seat.
+  { ...logDecided("logDecidedFourAdmins", [], ["theOperatorRenewsALockedOutSeat"]), chart: false },
+  logDecided("logDecidedNoRenewalQuorum", ["operatorRenewsNoSeat", "stallIsBounded"]),
+  logDecided("logDecidedRecoveryWhileEmpty", ["quorumCanBeRestored"]),
+  // Without the floor m = 1, and the insider alone renews their seat with the operator's passkey beside theirs.
+  logDecided("logDecidedNoQuorumFloor", ["loweredQuorumKeepsLogHonest", "stallIsBounded"]),
+  logDecided("logDecidedFixedShares", ["sharesCanBeReplaced"]),
+  logDecided("logDecidedUncheckedAnchoring", ["witnessedLogReplays"]),
+  logDecided("logDecidedRelistsPasskeys", ["honestEntriesListNoFormerKey"]),
+  // Counted by passkey, a second passkey on the insider's record, the insider's own or one the operator adds, is a
+  // second approver of anything. With the two the operator renews the insider's seat listing its own passkey alone:
+  // the log stalls past the honest seat.
+  logDecided("logDecidedQuorumByPasskey", [
+    "acceptedLogIsHonest", "acceptedStateIsHonest", "operatorSeatsNoAdmin", "operatorRemovesNoAdmin", "quorumCountsAdmins",
+    "unchangedQuorumKeepsLogHonest", "loweredQuorumKeepsLogHonest", "operatorRenewsNoSeat", "quorumCanBeRestored",
+    "operatorChangesNoShares", "stallIsBounded",
+  ]),
+  // Three admins whose recovery needs the m in force: raised to 3, m exceeds the two recovery shares for good, and a
+  // replacement that keeps two shares names fewer than m.
+  { ...logDecided("logDecidedThreeAdminsSharedThreshold", ["quorumCanBeRestored", "sharesCanBeReplaced"]), chart: false },
 
   chainAll("chainRemovals", [], NO_ROTATION_NO_D0),
   // Without rule (b) nothing retires B0 once A0 revoked B: the operator logs a second removal of B signed by B0, and
@@ -652,14 +712,21 @@ export const FAMILIES: Family[] = [
       "logAllRelogInstructions", "logAllRevokeByJti", "logAllTwoInsiders", "logAllTwoShares"],
   },
   {
+    id: "keylog-decided", spec: "keylog.qnt", design: "logDecided",
+    title: "The decided design: two admins, never stuck",
+    about: "The design with every candidate the review took: a renewal needs m approvals, recovery opens while fewer admins than m remain with a threshold of its own, m is never below 2, m admins replace a lost or leaked recovery share, the honest parties build on the anchored log and anchor no entry that fails on it, and no honest entry lists a passkey again once it is no longer active. Every admin who can act approves an honest entry. Two trust anchor admins, m = 2, the least the design allows; the operator holds what it holds in `logAll`.",
+    controls: ["logDecidedNoRenewalQuorum", "logDecidedRecoveryWhileEmpty", "logDecidedNoQuorumFloor", "logDecidedFixedShares",
+      "logDecidedUncheckedAnchoring", "logDecidedQuorumByPasskey", "logDecidedRelistsPasskeys"],
+  },
+  {
     id: "keylog-renewal-quorum", spec: "keylog.qnt", design: "logAllRenewalNeedsQuorum", controls: ["logAll"],
     title: "An insider's seat, with m approvals needed for every renewal",
-    about: "The candidate rule: a credential that ends later than its holder's seat needs m approvals, the holder's own renewal included. A change of passkeys that keeps the holder's `exp` needs the holder's approval alone. Everything else is `logAll`, which is the control.",
+    about: "The rule: a credential that ends later than its holder's seat needs m approvals, the holder's own renewal included. A change of passkeys that keeps the holder's `exp` needs the holder's approval alone. Everything else is `logAll`, which is the control.",
   },
   {
     id: "keylog-recovery-below-quorum", spec: "keylog.qnt", design: "logAllRecoveryBelowQuorum", controls: ["logAll"],
     title: "Recovery while fewer admins than m remain",
-    about: "The candidate rule: m recovery shareholders seat someone without an active passkey while fewer than m admins have one, not only once none has. An entry that carries a recovery share counts recovery shares alone. Everything else is `logAll`, which is the control.",
+    about: "The rule: m recovery shareholders seat someone without an active passkey while fewer than m admins have one, not only once none has. An entry that carries a recovery share counts recovery shares alone. Everything else is `logAll`, which is the control.",
   },
   {
     id: "keylog-replay-threshold", spec: "keylog.qnt", design: "logReplayThreshold", controls: ["logReplayThresholdJtiOnly"],
@@ -715,7 +782,7 @@ export const FAMILIES: Family[] = [
     id: "chain-insider-trust-anchor", spec: "chain.qnt", design: "chainInsiderTrustAnchorQuorumOneTickOneMove",
     controls: ["chainInsiderTrustAnchorOneTickOneMove"],
     title: "An insider among the trust anchor admins, with two approvals needed",
-    about: "The candidate rule: two trust anchor admins approve an organisation credential and an organisation admin's seat. Drawn with the clock cut to one tick and one operator move (`MaxTime` 1, `MaxOperatorMoves` 1): at their own bounds these modules do not finish within the run limit, and with one tick only the quorum module does not either.",
+    about: "The rule: two trust anchor admins approve an organisation credential and an organisation admin's seat. Drawn with the clock cut to one tick and one operator move (`MaxTime` 1, `MaxOperatorMoves` 1): at their own bounds these modules do not finish within the run limit, and with one tick only the quorum module does not either.",
   },
   {
     id: "chain-insider-member", spec: "chain.qnt", design: "chainInsiderMemberOneTick",
