@@ -36,35 +36,53 @@ dev = [
     "pre-commit==4.5.1",
     "pytest>=8.0.0",
     "pytest-cov>=6.0",
-    "rdflib>=7.0.0",
-    # LinkML compiler — ASCS-eV fork. Pinned to the EXACT commit that the
-    # pinned `ontology-management-base` (0.5.0) locks in its dev dependencies —
-    # i.e. the compiler that generated OMB's vendored Gaia-X `gx` artifacts — so
-    # `just generate` produces artifacts consistent with OMB's shapes. Keep this
-    # SHA in lockstep with the `ontology-management-base` version whenever it is
-    # bumped. (fork branch: feat/envited-x-pipeline)
-    "linkml @ git+https://github.com/ASCS-eV/linkml.git@6aa7702c159a9af2c95149de8e73e5f74c1094c0#subdirectory=packages/linkml",
-    # Required by the fork's OWL generator (linkml.utils.rdf_canonicalize) but not
-    # declared as a hard dependency there.
-    "pyoxigraph>=0.4",
+    # rdflib resolves to the ASCS-eV fork tag through the uv override at the end
+    # of this file. The fork reports 8.0.0a0, and oxrdflib 0.5.0 and pySHACL cap
+    # rdflib below 8.0, so only an override can select it. This line keeps the
+    # floor that published metadata states.
+    "rdflib>=7.6.0",
+    # LinkML compiler, ASCS-eV fork, pinned to a release tag of the fork's
+    # envited-x pipeline. linkml-runtime resolves to the same commit through the
+    # fork's uv workspace source (packages/linkml_runtime). The tag can be newer
+    # than the compiler that `ontology-management-base` locks. Harbour's gx SHACL
+    # re-emits the Gaia-X shapes with this compiler, and `just validate-shacl`
+    # loads them together with the gx shapes that OMB's compiler built into the
+    # omb wheel, so every example must satisfy both. That run, not a shared
+    # commit, shows that the two compilers agree. After each tag bump, run
+    # `just generate`, `just validate-shacl`, and `just story`.
+    "linkml @ git+https://github.com/ASCS-eV/linkml.git@envited-x/2026.12.16.3#subdirectory=packages/linkml",
+    # pySHACL, ASCS-eV fork, the validator that omb runs. The tag reports 0.40.2,
+    # so it satisfies the `pyshacl<0.41` cap that omb sets on purpose.
+    "pyshacl @ git+https://github.com/ASCS-eV/pyshacl.git@envited-x/2026.12.15",
     # ontology-management-base — the `omb` package that ships the committed
     # Gaia-X `artifacts/gx/*` shapes and the SHACL validation suite consumed by
     # `just validate-shacl`. Installed from PyPI (the published wheel vendors the
     # gx artifacts + cs/cred imports under omb/data/), so no OMB submodule /
-    # recursive clone is required. Every OMB bump drags two other pins with it,
-    # both keyed off the installed wheel:
-    #   * the LinkML compiler commit hard-pinned above;
-    #   * the `submodules/service-characteristics` gitlink, which must equal
-    #     `omb/data/artifacts/gx/UPSTREAM_COMMIT` in the wheel — `just
-    #     check-gx-pin` (run by `just setup` and CI) and
-    #     tests/python/credentials/test_gx_pin.py enforce it.
-    "ontology-management-base~=0.5.0",
+    # recursive clone is required. The `submodules/service-characteristics`
+    # gitlink must equal `omb/data/artifacts/gx/UPSTREAM_COMMIT` in the wheel,
+    # and that commit must be the Gaia-X release tag in `UPSTREAM_REF`.
+    # `just check-gx-pin` (run by `just setup` and CI) and
+    # tests/python/credentials/test_gx_pin.py enforce it.
+    "ontology-management-base~=0.6.0",
 ]
 docs = [
     "mkdocs>=1.6.0",
     "mkdocs-material>=9.5.0",
     "mkdocstrings[python]>=0.24.0",
     "pymdown-extensions>=10.0",
+]
+
+[tool.uv]
+# The ASCS-eV rdflib fork, for JSON-LD 1.1 fixes not yet on PyPI. The fork puts
+# each `@container: @graph` value into its own named graph, which VCDM 2.0 uses
+# for `verifiableCredential`. omb 0.6.0 parses JSON-LD into a Dataset, so the
+# embedded credentials are still validated; the embedded cases in
+# tests/python/credentials/test_shacl_failures.py fail if that breaks. An
+# override, as in omb 0.6.0 (which pins the older tag envited-x/2026.12.13),
+# because the fork reports 8.0.0a0 and oxrdflib 0.5.0 and pySHACL cap rdflib
+# below 8.0. Drop it once rdflib 8 is on PyPI.
+override-dependencies = [
+    "rdflib @ git+https://github.com/ASCS-eV/rdflib.git@envited-x/2026.12.15",
 ]
 
 [project.urls]

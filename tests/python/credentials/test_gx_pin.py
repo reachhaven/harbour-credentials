@@ -11,8 +11,14 @@ a fresh clone or CI checks out) and the commit the submodule working tree is on.
 
 Reading the expectation out of the wheel (rather than hard-coding a SHA here) means an
 OMB bump cannot silently leave the submodule behind: the new wheel names a new commit
-and this test fails until the gitlink follows. ``just check-gx-pin`` runs the same
-comparison from the shell.
+and this test fails until the gitlink follows.
+
+The pin must also be a Gaia-X release rather than a commit between releases. The wheel
+records ``git describe --tags --always --dirty`` of OMB's checkout in ``UPSTREAM_REF``,
+which is a bare ``vX.Y.Z`` only when that commit carries the release tag and the tree
+was clean. ``just check-gx-pin`` runs the same checks from the shell and also asks the
+remote in ``.gitmodules`` whether it publishes that tag on that commit, which needs the
+network and so stays out of this test.
 
 Run with::
 
@@ -20,6 +26,7 @@ Run with::
 """
 
 import importlib.util
+import re
 import subprocess
 from pathlib import Path
 
@@ -98,4 +105,15 @@ def test_service_characteristics_matches_omb_gx_artifacts():
         f"  recorded gitlink is                      {gitlink}\n"
         f"  submodule working tree HEAD is           {worktree}\n"
         f"Repin the submodule to {expected} (see 'just check-gx-pin')."
+    )
+
+
+@_skip_no_omb
+def test_omb_gx_artifacts_come_from_a_release_tag():
+    """omb's gx shapes, and so the pin above, must be a Gaia-X release (vX.Y.Z)."""
+    ref = _omb_gx_file("UPSTREAM_REF")
+
+    assert re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", ref), (
+        f"omb vendors gx built from '{ref}', not from a Gaia-X release tag.\n"
+        f"Pin harbour only to an omb release whose gx artifacts come from a release."
     )

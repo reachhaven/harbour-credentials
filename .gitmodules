@@ -5,5 +5,4 @@
 
 [submodule "submodules/service-characteristics"]
 	path = submodules/service-characteristics
-	url = https://gitlab.com/ascs-ev/service-characteristics.git
-	branch = develop
+	url = https://gitlab.com/gaia-x/technical-committee/service-characteristics-working-group/service-characteristics.git

@@ -75,7 +75,6 @@ def main() -> None:
         owl_gen = OwlSchemaGenerator(
             schema,
             mergeimports=False,
-            deterministic=True,
             normalize_prefixes=True,
             use_native_uris=False,
             importmap=importmap,
@@ -88,9 +87,17 @@ def main() -> None:
         if domain not in SHACL_SKIP_DOMAINS:
             shacl_gen = ShaclGenerator(
                 schema,
-                deterministic=True,
                 normalize_prefixes=True,
                 closed=True,
+                # LinkML `abstract` forbids direct instances. It does not close the
+                # set of subclasses. By default the generator still emits a covering
+                # `sh:or ([sh:class <subclass>] ...)` over the concrete subclasses
+                # that this schema can see (W3C SHACL §4.6.3). Downstream schemas
+                # extend harbour's classes, and [GX-SHACL] puts no such constraint
+                # on the Gaia-X classes that this file re-emits. gx-legal-person.json
+                # links its registration number by IRI, rdfs:range types that node
+                # gx:RegistrationNumber, and the covering sh:or rejected it.
+                enforce_abstract=False,
                 importmap=importmap,
                 base_dir=base_dir,
             )
@@ -104,7 +111,6 @@ def main() -> None:
             exclude_external_imports=True,
             xsd_anyuri_as_iri=True,
             normalize_prefixes=True,
-            deterministic=True,
             importmap=importmap,
             base_dir=base_dir,
         )

@@ -164,8 +164,10 @@ When defining or modifying LinkML schemas, JSON-LD examples, or DID documents:
 6. **Never repin `submodules/service-characteristics` by hand.**  Harbour's gx
    layer is compiled from that source and validated against the Gaia-X shapes
    vendored in the installed `omb` wheel; the two agree only when the submodule
-   sits on `omb/data/artifacts/gx/UPSTREAM_COMMIT`.  `just check-gx-pin` and
-   `tests/python/credentials/test_gx_pin.py` enforce it.
+   sits on `omb/data/artifacts/gx/UPSTREAM_COMMIT`.  That commit must be the
+   Gaia-X release tag in `UPSTREAM_REF` (a bare `vX.Y.Z`), and `.gitmodules`
+   points at the upstream Gaia-X repository, which publishes the release tags.
+   `just check-gx-pin` and `tests/python/credentials/test_gx_pin.py` enforce it.
 
 ## Coding Style
 
