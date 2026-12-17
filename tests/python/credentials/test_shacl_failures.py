@@ -228,7 +228,7 @@ def _load_example(name: str) -> dict:
     raise FileNotFoundError(f"Example not found: {name}")
 
 
-def _remove_field(data: dict, *keys: str) -> dict:
+def _remove_field(data: dict, *keys: str | int) -> dict:
     """Return a copy with a nested field removed.
 
     Example: _remove_field(data, "credentialSubject", "type")
@@ -331,7 +331,8 @@ _MISSING_FIELD_CASES = [
     # --- Embedded credentials ---
     # VCDM 2.0 maps `verifiableCredential` with `@container: @graph`, so an embedded
     # credential is a named graph. These cases fail if validation sees only the
-    # default graph, as omb does when parsing with rdflib 8 into a plain Graph.
+    # default graph, as omb before 0.6.0 did when parsing with rdflib 8 into a
+    # plain Graph.
     (
         "legal-person-credential.json",
         ("evidence", 0, "verifiablePresentation", "verifiableCredential", 0, "issuer"),

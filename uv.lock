@@ -2,6 +2,9 @@ version = 1
 revision = 3
 requires-python = ">=3.12"
 
+[manifest]
+overrides = [{ name = "rdflib", git = "https://github.com/ASCS-eV/rdflib.git?rev=envited-x%2F2026.12.15" }]
+
 [[package]]
 name = "annotated-types"
 version = "0.7.0"
@@ -513,18 +516,18 @@ requires-dist = [
     { name = "base58", specifier = ">=2.1.0" },
     { name = "cryptography", specifier = ">=44.0.0" },
     { name = "joserfc", specifier = ">=1.0.0" },
-    { name = "linkml", marker = "extra == 'dev'", git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml&rev=envited-x%2F2026.12.15" },
+    { name = "linkml", marker = "extra == 'dev'", git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml&rev=envited-x%2F2026.12.16.3" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6.0" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.5.0" },
     { name = "mkdocstrings", extras = ["python"], marker = "extra == 'docs'", specifier = ">=0.24.0" },
-    { name = "ontology-management-base", marker = "extra == 'dev'", specifier = "~=0.5.5" },
+    { name = "ontology-management-base", marker = "extra == 'dev'", specifier = "~=0.6.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = "==4.5.1" },
     { name = "pycryptodome", specifier = ">=3.20" },
     { name = "pymdown-extensions", marker = "extra == 'docs'", specifier = ">=10.0" },
     { name = "pyshacl", marker = "extra == 'dev'", git = "https://github.com/ASCS-eV/pyshacl.git?rev=envited-x%2F2026.12.15" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0.0" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=6.0" },
-    { name = "rdflib", marker = "extra == 'dev'", specifier = ">=7.0.0" },
+    { name = "rdflib", marker = "extra == 'dev'", specifier = ">=7.6.0" },
     { name = "rfc8785", specifier = ">=0.1.4" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.15.0" },
 ]
@@ -537,15 +540,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/54/66/3a649ce125e03d1d43727a8b833cd211f0b9fe54a7e5be326f50d6f1d951/hbreader-0.9.1.tar.gz", hash = "sha256:d2c132f8ba6276d794c66224c3297cec25c8079d0a4cf019c061611e0a3b94fa", size = 19016, upload-time = "2021-02-25T19:22:32.799Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/7b/24/61844afbf38acf419e01ca2639f7bd079584523d34471acbc4152ee991c5/hbreader-0.9.1-py3-none-any.whl", hash = "sha256:9a6e76c9d1afc1b977374a5dc430a1ebb0ea0488205546d4678d6e31cc5f6801", size = 7595, upload-time = "2021-02-25T19:22:31.944Z" },
-]
-
-[[package]]
-name = "html5rdf"
-version = "1.2.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4c/55/1b839c43f5ed8207e17a9a02d8b395179520b8b4f00c00a41e113bc205ca/html5rdf-1.2.1.tar.gz", hash = "sha256:ace9b420ce52995bb4f05e7425eedf19e433c981dfe7a831ab391e2fa2e1a195", size = 287899, upload-time = "2024-10-30T05:06:56.384Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7d/c9/f6e1e8567660bc5b0aba281f2b0017b2a7665fcad6bf3ed67286a0c72cd4/html5rdf-1.2.1-py2.py3-none-any.whl", hash = "sha256:1f519121bc366af3e485310dc8041d2e86e5173c1a320fac3dc9d2604069b83e", size = 109765, upload-time = "2024-10-30T05:06:52.507Z" },
 ]
 
 [[package]]
@@ -742,8 +736,8 @@ wheels = [
 
 [[package]]
 name = "linkml"
-version = "1.12.1.post153.dev0+b82961600"
-source = { git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml&rev=envited-x%2F2026.12.15#b829616009c667bbcc7525044f11a87a2e50e191" }
+version = "1.12.1.post156.dev0+24b0792cd"
+source = { git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml&rev=envited-x%2F2026.12.16.3#24b0792cd55c9531622062382bdffdcb325c6a3b" }
 dependencies = [
     { name = "click" },
     { name = "graphviz" },
@@ -770,8 +764,8 @@ dependencies = [
 
 [[package]]
 name = "linkml-runtime"
-version = "1.12.1.post153.dev0+b82961600"
-source = { git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml_runtime&rev=envited-x%2F2026.12.15#b829616009c667bbcc7525044f11a87a2e50e191" }
+version = "1.12.1.post156.dev0+24b0792cd"
+source = { git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml_runtime&rev=envited-x%2F2026.12.16.3#24b0792cd55c9531622062382bdffdcb325c6a3b" }
 dependencies = [
     { name = "click" },
     { name = "curies" },
@@ -1017,16 +1011,16 @@ wheels = [
 
 [[package]]
 name = "ontology-management-base"
-version = "0.5.5"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "oxrdflib" },
     { name = "pyshacl" },
     { name = "rdflib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f8/0e/5375129c8893e25d5bdd6de9708320a6171bf80052f6b48c3929430820f7/ontology_management_base-0.5.5.tar.gz", hash = "sha256:7b0bfe24bafcebc5cc4ff715e9543feb7ddc853f5ac8baa76804416c840918e4", size = 1818764, upload-time = "2026-12-10T19:04:30.37Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/99/54/edf951aa4016e7a43765de75a86b9a1febec3f04ca8bd50f8e1806bff9ff/ontology_management_base-0.6.0.tar.gz", hash = "sha256:2090a115ccb75c433e2558d486983d99cf5c1f6f614dfc1667900c4a2aabc0a9", size = 1923397, upload-time = "2026-12-17T14:56:19.388Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9d/97/017e75ec3bc82c3be62ce065ad50af6df0e63693fdb6782595bf22131bfd/ontology_management_base-0.5.5-py3-none-any.whl", hash = "sha256:0843f04a9b9cc5c6184f7d1c912e2d66e3f23176465b9041d036a7aed2ef7a9f", size = 1945970, upload-time = "2026-12-10T19:04:28.627Z" },
+    { url = "https://files.pythonhosted.org/packages/78/7f/01c28a47f482aac9d0fbbdef74caeff48471e8b595a8945bec592759ebe8/ontology_management_base-0.6.0-py3-none-any.whl", hash = "sha256:e71d6408ba31b810215442fcacee07807ecf07d974d1aa9e6d5bb5411afb1fb7", size = 2055340, upload-time = "2026-12-17T14:56:17.756Z" },
 ]
 
 [[package]]
@@ -1477,7 +1471,7 @@ dependencies = [
     { name = "owlrl" },
     { name = "packaging" },
     { name = "prettytable" },
-    { name = "rdflib", extra = ["html"] },
+    { name = "rdflib" },
 ]
 
 [[package]]
@@ -1613,19 +1607,10 @@ wheels = [
 
 [[package]]
 name = "rdflib"
-version = "7.6.0"
-source = { registry = "https://pypi.org/simple" }
+version = "8.0.0a0"
+source = { git = "https://github.com/ASCS-eV/rdflib.git?rev=envited-x%2F2026.12.15#52e52424a51b819a2af66646761e19cd5d870c62" }
 dependencies = [
     { name = "pyparsing" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/98/f5/18bb77b7af9526add0c727a3b2048959847dc5fb030913e2918bf384fec3/rdflib-7.6.0.tar.gz", hash = "sha256:6c831288d5e4a5a7ece85d0ccde9877d512a3d0f02d7c06455d00d6d0ea379df", size = 4943826, upload-time = "2026-02-13T07:15:55.938Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/10/c2/6604a71269e0c1bd75656d5a001432d16f2cc5b8c057140ec797155c295e/rdflib-7.6.0-py3-none-any.whl", hash = "sha256:30c0a3ebf4c0e09215f066be7246794b6492e054e782d7ac2a34c9f70a15e0dd", size = 615416, upload-time = "2026-02-13T07:15:46.487Z" },
-]
-
-[package.optional-dependencies]
-html = [
-    { name = "html5rdf" },
 ]
 
 [[package]]
