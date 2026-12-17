@@ -232,7 +232,7 @@ git commit -s -S -m "feat(harbour): add KB-JWT support"
 
 ### CI / Release (context)
 
-Pushing/PR-ing to `main` runs `ci.yml` (lint + generate + validate + tests + stories, on Python 3.12/3.13 and Node 22 across Linux/macOS/Windows). Pre-commit hooks (installed by `just setup`) run ruff, JSON-LD/Turtle, and markdownlint on commit. Releases are **tag-driven**: pushing a `v*.*.*` tag (or running the Release workflow with a tag input) generates a changelog with git-cliff, publishes TypeDoc + MkDocs, and deploys w3id artifacts to GitHub Pages via `just release-artifacts`. Versions in `pyproject.toml` / `package.json` are bumped manually.
+Pushing/PR-ing to `main` runs `ci.yml` (lint + generate + validate + tests + stories, on Python 3.12/3.13 and Node 22 across Linux/macOS/Windows). Pre-commit hooks (installed by `just setup`) run ruff, JSON-LD/Turtle, and markdownlint on commit. Releases are **tag-driven**: pushing a `v*.*.*` tag (or running the Release workflow with a tag input) generates a changelog with git-cliff and creates the GitHub release. `just release-artifacts <tag>` then builds the tag's w3id artifacts into the folder of each schema's IRI (`core/v1`) and a snapshot named after the tag (`core/v1.1.0`; a pre-release gets only the snapshot), and the workflow attaches them to the release as `w3id-<tag>.tar.gz`. Last, it runs the Documentation workflow on `main` (only `main` may deploy to the `github-pages` environment). A Pages deploy replaces the whole site, so every docs deploy builds MkDocs + TypeDoc and runs `just pages-w3id site` to add the artifacts of every release; it fails rather than deploy a site without them. Versions in `pyproject.toml` / `package.json` are bumped manually.
 
 ## Change Documentation
 

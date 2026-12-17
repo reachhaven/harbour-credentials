@@ -19,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
 
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +39,11 @@ jobs:
           else
             TAG="$REF_NAME"
           fi
+          # The tag format `just release-artifacts <tag>` accepts.
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::$TAG is not a release tag such as v1.2.3 or v1.2.3-rc.1"
+            exit 1
+          fi
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
       - name: Ensure tag exists for changelog generation
@@ -49,13 +56,27 @@ jobs:
           else
             echo "Tag $TAG already exists"
           fi
+          # git-cliff --current writes the notes of the tag at HEAD, also when an older
+          # tag is dispatched again.
+          git checkout -q "$TAG"
+
+      # Before the release notes are written: a tag older than `just release-artifacts <tag>`
+      # (v1.1.0 and older used make) cannot build its w3id artifacts here.
+      - name: Require a tag that can build its w3id artifacts
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if ! git show "$TAG:justfile" 2>/dev/null | grep -E '^release-artifacts tag' > /dev/null; then
+            echo "::error::$TAG has no 'just release-artifacts <tag>' recipe; release it from a newer commit"
+            exit 1
+          fi
 
       - name: Generate changelog
         id: changelog
         uses: orhun/git-cliff-action@v4
         with:
           config: cliff.toml
-          args: --latest --strip header
+          args: --current --strip header
         env:
           OUTPUT: CHANGELOG.md
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -67,32 +88,26 @@ jobs:
           name: Release ${{ steps.tag.outputs.tag }}
           body: ${{ steps.changelog.outputs.content }}
           draft: false
-          prerelease: ${{ contains(steps.tag.outputs.tag, '-rc.') }}
+          prerelease: ${{ contains(steps.tag.outputs.tag, '-') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  publish:
-    name: 📦 Publish Artifacts & Docs
+  # Outside the github-pages environment (it admits main only), so a pushed tag gets its
+  # asset too.
+  w3id:
+    name: 📦 Attach w3id Artifacts
     needs: release
     runs-on: ubuntu-latest
     env:
       UV_PYTHON: "3.12"
     permissions:
-      contents: read
-      pages: write
-      id-token: write
-    concurrency:
-      group: "pages"
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
+      contents: write  # gh release upload
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          ref: ${{ needs.release.outputs.tag }}
           submodules: true
+          persist-credentials: false
 
       - uses: astral-sh/setup-uv@v6
         with:
@@ -102,38 +117,37 @@ jobs:
         with:
           tool: just
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Enable Corepack
-        run: corepack enable
-
       - name: Generate artifacts
         run: just generate
 
       - name: Validate artifacts
         run: just validate-shacl
 
-      - name: Setup Pages
-        uses: actions/configure-pages@v4
+      - name: Build the w3id artifacts of this release
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: just release-artifacts "$TAG"
 
-      - name: Build MkDocs site
-        run: uv run --frozen --extra docs mkdocs build --strict --site-dir site
+      - name: Attach them to the release
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tar -czf "w3id-$TAG.tar.gz" -C build/w3id .
+          gh release upload "$TAG" "w3id-$TAG.tar.gz" --clobber
 
-      - name: Generate TypeScript API docs into site
-        working-directory: src/typescript/harbour
-        run: npx typedoc --out ../../../site/api/typescript-generated index.ts --skipErrorChecking
-
-      - name: Prepare w3id artifacts
-        run: just release-artifacts
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./site
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+  # The site always comes from main (only main may deploy to github-pages): the docs
+  # workflow builds it and adds the w3id artifacts of every release, this one's included.
+  pages:
+    name: 🚀 Redeploy GitHub Pages
+    needs: w3id
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write  # gh workflow run
+    steps:
+      - name: Run the docs workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run cd-docs.yml --ref main

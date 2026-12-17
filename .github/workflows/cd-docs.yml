@@ -71,6 +71,14 @@ jobs:
         working-directory: src/typescript/harbour
         run: npx typedoc --out ../../../site/api/typescript-generated index.ts --skipErrorChecking
 
+      # A deploy replaces the whole site: without this step a docs deploy drops the w3id
+      # artifacts the release workflow published, and their IRIs return 404.
+      - name: Add the w3id artifacts of every release to the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: just pages-w3id site
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
