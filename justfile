@@ -29,7 +29,7 @@ yarn := "corepack yarn"
 
 TS_DIR := "src/typescript/harbour"
 SVC_SUBMODULE_DIR := "submodules/service-characteristics"
-RELEASE_DIR := "site/w3id/reachhaven/harbour"
+W3ID_BUILD_DIR := "build/w3id"
 
 export PYTHONUTF8 := "1"
 export PYTHONIOENCODING := "utf-8"
@@ -335,21 +335,76 @@ all: lint check test
 
 # ===== Release artifacts =====
 
-# Copy artifacts into the w3id directory structure for GitHub Pages publishing.
-release-artifacts:
+# Each schema goes to the folder of its own IRI (`core/v1` for `id: .../core/v1`) and to a
+# snapshot named after the tag (`core/v1.1.0`). A pre-release (`v2.0.0-rc.1`) gets only its
+# snapshot, so the `vN` folder keeps the last release.
+# Build the w3id artifacts of release `tag` into `dest`, as GitHub Pages serves them under `w3id/`.
+[positional-arguments]
+release-artifacts tag dest=W3ID_BUILD_DIR:
     #!/usr/bin/env bash
     set -euo pipefail
-    echo "Preparing w3id artifact structure..."
-    mkdir -p "{{RELEASE_DIR}}/core/v1" "{{RELEASE_DIR}}/gx/v1" "{{RELEASE_DIR}}/delegate/v1"
-    cp artifacts/harbour-core-credential/harbour-core-credential.owl.ttl "{{RELEASE_DIR}}/core/v1/ontology.ttl"
-    cp artifacts/harbour-core-credential/harbour-core-credential.shacl.ttl "{{RELEASE_DIR}}/core/v1/shapes.ttl"
-    cp artifacts/harbour-core-credential/harbour-core-credential.context.jsonld "{{RELEASE_DIR}}/core/v1/context.jsonld"
-    cp artifacts/harbour-gx-credential/harbour-gx-credential.owl.ttl "{{RELEASE_DIR}}/gx/v1/ontology.ttl"
-    cp artifacts/harbour-gx-credential/harbour-gx-credential.shacl.ttl "{{RELEASE_DIR}}/gx/v1/shapes.ttl"
-    cp artifacts/harbour-gx-credential/harbour-gx-credential.context.jsonld "{{RELEASE_DIR}}/gx/v1/context.jsonld"
-    cp artifacts/harbour-core-delegation/harbour-core-delegation.owl.ttl "{{RELEASE_DIR}}/delegate/v1/ontology.ttl"
-    cp artifacts/harbour-core-delegation/harbour-core-delegation.context.jsonld "{{RELEASE_DIR}}/delegate/v1/context.jsonld"
-    echo "OK: Artifacts prepared in {{RELEASE_DIR}}/"
+    tag="$1" dest="$2"
+    if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+        echo "ERROR: '$tag' is not a release tag such as v1.2.3 or v1.2.3-rc.1" >&2
+        exit 1
+    fi
+    [[ -n "$dest" ]] || { echo "ERROR: empty destination" >&2; exit 1; }
+    rm -rf "$dest"
+    # <path segment>:<schema>:<with shapes>; harbour-core-delegation has no SHACL (canonical JSON).
+    for spec in core:harbour-core-credential:yes gx:harbour-gx-credential:yes delegate:harbour-core-delegation:no; do
+        IFS=: read -r segment schema shapes <<< "$spec"
+        iri=$({{run}} python -c 'import sys, yaml; print(yaml.safe_load(open(sys.argv[1]))["id"])' "linkml/$schema.yaml")
+        major="${iri#https://w3id.org/reachhaven/harbour/$segment/}"
+        if [[ ! "$major" =~ ^v[0-9]+$ ]]; then
+            echo "ERROR: linkml/$schema.yaml has id $iri, not https://w3id.org/reachhaven/harbour/$segment/v<major>" >&2
+            exit 1
+        fi
+        folders=("$tag")
+        [[ "$tag" == *-* ]] || folders+=("$major")
+        for folder in "${folders[@]}"; do
+            out="$dest/reachhaven/harbour/$segment/$folder"
+            mkdir -p "$out"
+            cp "artifacts/$schema/$schema.owl.ttl" "$out/ontology.ttl"
+            cp "artifacts/$schema/$schema.context.jsonld" "$out/context.jsonld"
+            if [[ "$shapes" == yes ]]; then
+                cp "artifacts/$schema/$schema.shacl.ttl" "$out/shapes.ttl"
+            fi
+        done
+    done
+    echo "OK: w3id artifacts of $tag in $dest/"
+
+# Each release carries them as its asset `w3id-<tag>.tar.gz` (attached by the release
+# workflow). A Pages deploy replaces the whole site, so every deploy adds them all, oldest
+# release first: a later release replaces each version folder it carries, so `vN` ends with
+# the newest release of major N. Fails rather than publish a site without them.
+# Add the w3id artifacts of every published release to the Pages site in `site`.
+[positional-arguments]
+pages-w3id site="site":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dest="$1/w3id"
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+    # One API call; an API error fails the recipe instead of passing for "no asset".
+    tags=$(gh api --paginate 'repos/{owner}/{repo}/releases' \
+        --jq '.[] | select(.draft | not) | .tag_name as $t | select(any(.assets[]; .name == "w3id-\($t).tar.gz")) | $t' \
+        | sort -V)
+    if [[ -z "$tags" ]]; then
+        echo "ERROR: no release carries w3id artifacts (w3id-<tag>.tar.gz)" >&2
+        exit 1
+    fi
+    for tag in $tags; do
+        gh release download "$tag" --pattern "w3id-$tag.tar.gz" --dir "$tmp"
+        mkdir "$tmp/$tag"
+        tar -xzf "$tmp/w3id-$tag.tar.gz" -C "$tmp/$tag" --no-same-owner
+        for folder in "$tmp/$tag"/reachhaven/harbour/*/*/; do
+            rel="${folder#"$tmp/$tag/"}"
+            rm -rf "$dest/$rel"
+            mkdir -p "$dest/$rel"
+            cp -R "$folder." "$dest/$rel"
+        done
+        echo "Added the w3id artifacts of $tag"
+    done
 
 # ===== Cleaning =====
 

@@ -30,3 +30,4 @@ node_modules/
 # Agent workspace (untracked)
 /.playground/
 site/
+/build/
