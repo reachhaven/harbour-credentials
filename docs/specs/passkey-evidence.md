@@ -109,8 +109,11 @@ trust anchor admin who approved it.
 | Member | `haven:MemberCredential`, `simpulseid:UserCredential`, `simpulseid:AdministratorCredential` |
 | Organisation | `haven:OrganisationCredential`, `simpulseid:ParticipantCredential`, `simpulseid:AscsBaseMembershipCredential`, `simpulseid:AscsEnvitedMembershipCredential` |
 
-The implementations take these lists as parameters and use the ones above by
-default.
+Only `haven:OrganisationCredential` and `simpulseid:ParticipantCredential` may
+be the root (§4.1); a programme membership never is.
+
+The implementations take these lists, and the list of root vcts, as parameters
+and use the ones above by default.
 
 **Privacy.** `authenticators` holds the person's passkey public keys and
 credential ids. Both are persistent device identifiers: every verifier that
@@ -203,9 +206,11 @@ For an action that is not an issuance, `p` is an **instruction** object:
   signature.
 - Verifiers ignore members they do not know.
 
-The one exception is the trust anchor's own organisation credential (`iss` and
-`sub` both the trust anchor DID). It has `evidence: []` and is the root of every
-chain.
+The one exception is the trust anchor's own organisation credential: `iss` and
+`sub` both the trust anchor DID, and a root `vct` (§2). It has `evidence: []` and
+is the root of every chain. Any other credential about the trust anchor, a
+programme membership included, needs evidence: the signing key alone says
+nothing about who granted it.
 
 ### 4.2 The challenge
 
@@ -225,7 +230,8 @@ Inputs: the issuer JWT of the credential, the trust anchor DID the verifier
 trusts, a DID resolver, the key log of the trust anchor (§4.5), the current
 time, the programme DIDs the verifier accepts as further `memberOf` entries
 of a member credential (`programme_dids` / `programmeDids`, empty by default),
-and the bound on batch paths (`max_path_length` / `maxPathLength`, §5.2).
+the vct families and root vcts of §2, and the bound on batch paths
+(`max_path_length` / `maxPathLength`, §5.2).
 Numeric options (the depth limit, the current time, an instruction's maximum
 age, the path bound) MUST be non-negative integers; an implementation rejects
 any other value, `NaN` and `null` included, as a usage error (`ValueError` /
@@ -244,9 +250,11 @@ depth 0 with the credential as `P`.
    An integer here is a JSON number without a fractional part. A header or
    payload that is not UTF-8 JSON (RFC 7515 §5.2, RFC 8259) or is outside the
    profile of §3 is `malformed-credential`.
-   If `P` is the trust anchor's own organisation credential with
-   `evidence: []`, the chain ends successfully. Otherwise require exactly one
-   evidence object `E`.
+   If `iss` and `sub` of `P` are both the trust anchor DID, its `vct` is an
+   organisation `vct` and a root `vct` (§2, `root_vcts` / `rootVcts`) and it
+   has `evidence: []`, the
+   chain ends successfully. Otherwise require exactly one evidence object `E`
+   (`evidence-count`).
 2. Decode `E.clientDataJSON` as UTF-8 JSON within the profile of §3
    (`client-data-invalid` otherwise). Require `type` to be
    `webauthn.get`, `challenge` to equal `challenge(P, E)` (§4.2), and
@@ -656,7 +664,9 @@ batches raises it explicitly. Verification otherwise proceeds exactly as in
 - `tests/fixtures/evidence/evidence-vectors.json`: DID documents, the trust
   anchor key log (`keyLogs`, a map from trust anchor DID to its entries),
   credentials and instructions with their expected results, covering single
-  approvals, endorsements (one with a new `credentialStatus` entry, others
+  approvals, the root and a programme membership about the trust anchor
+  itself (without evidence, and approved by a trust anchor admin),
+  endorsements (one with a new `credentialStatus` entry, others
   with an emptied, malformed, foreign-operator or missing one, and one
   without `approverCredential`), revocation instructions, batches of 3 and 5, a
   mixed credential and instruction batch, a batch of 1025 payloads (past the

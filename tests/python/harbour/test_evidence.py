@@ -160,6 +160,8 @@ def eco():
         "acme": acme,
         "admin_key": admin_key,
         "admin_jwt": admin_jwt,
+        "ta_admin": ta_admin,
+        "by_ta": by_ta,
         "by_admin": {"sub": p["sub"], "memberOf": acme, "role": "admin"},
         "opts": {
             "resolve_did": tenant.resolve_did,
@@ -227,6 +229,55 @@ class TestBatchApproval:
         batch = build_batch([p for p, _ in prepared])
         for (payload, _), path in zip(prepared, batch["paths"]):
             assert evidence_challenge(payload, path) == batch["challenge"]
+
+
+PROGRAMME_VCT = "simpulseid:AscsBaseMembershipCredential"
+
+
+class TestRoot:
+    """§4.1: only a root vct about the trust anchor itself passes with ``evidence: []``."""
+
+    @staticmethod
+    def _about_trust_anchor(t, vct):
+        payload, disclosures = t.prepare_organisation(t.trust_anchor, "Trust Anchor")
+        return {**payload, "vct": vct}, disclosures
+
+    def test_own_organisation_credential_is_the_root(self, eco):
+        t = eco["tenant"]
+        p, d = self._about_trust_anchor(t, "haven:OrganisationCredential")
+        result = verify_evidence_chain(t.sign(p, d, []), **eco["opts"])
+        assert result.to_dict() == {"ok": True, "approvers": []}
+
+    def test_programme_membership_without_evidence_is_not_the_root(self, eco):
+        t = eco["tenant"]
+        p, d = self._about_trust_anchor(t, PROGRAMME_VCT)
+        result = verify_evidence_chain(t.sign(p, d, []), **eco["opts"])
+        assert (result.ok, result.reason, result.depth) == (False, "evidence-count", 0)
+
+    def test_programme_membership_approved_by_trust_anchor_admin(self, eco):
+        t = eco["tenant"]
+        _, sd_jwt = t.issue(
+            self._about_trust_anchor(t, PROGRAMME_VCT), eco["ta_admin"], eco["by_ta"]
+        )
+        result = verify_evidence_chain(sd_jwt, **eco["opts"])
+        assert result.ok, result
+        assert [a.via for a in result.approvers] == ["trust-anchor"]
+
+    def test_root_vcts_option(self, eco):
+        t = eco["tenant"]
+        own = t.sign(*self._about_trust_anchor(t, "haven:OrganisationCredential"), [])
+        programme = t.sign(*self._about_trust_anchor(t, PROGRAMME_VCT), [])
+        opts = {**eco["opts"], "root_vcts": [PROGRAMME_VCT]}
+        assert verify_evidence_chain(programme, **opts).ok
+        result = verify_evidence_chain(own, **opts)
+        assert (result.reason, result.depth) == ("evidence-count", 0)
+
+    def test_member_vct_is_never_the_root(self, eco):
+        t = eco["tenant"]
+        member = t.sign(*self._about_trust_anchor(t, "haven:MemberCredential"), [])
+        opts = {**eco["opts"], "root_vcts": ["haven:MemberCredential"]}
+        result = verify_evidence_chain(member, **opts)
+        assert (result.ok, result.reason, result.depth) == (False, "evidence-count", 0)
 
 
 class TestEdges:

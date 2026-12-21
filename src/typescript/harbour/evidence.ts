@@ -54,6 +54,11 @@ export const ORGANISATION_VCTS: readonly string[] = [
   "simpulseid:AscsBaseMembershipCredential",
   "simpulseid:AscsEnvitedMembershipCredential",
 ];
+/**
+ * Organisation vcts that may be the root (spec §4.1): about the trust anchor
+ * itself, with `evidence: []`. A programme membership is never the root.
+ */
+export const ROOT_VCTS: readonly string[] = ["haven:OrganisationCredential", "simpulseid:ParticipantCredential"];
 
 const INSTRUCTION_TYPES = ["haven:RevokeCredential"];
 const CLOCK_SKEW_SECONDS = 60;
@@ -122,6 +127,8 @@ export interface EvidenceOptions {
   maxDepth?: number;
   memberVcts?: readonly string[];
   organisationVcts?: readonly string[];
+  /** Vcts that pass with `evidence: []` when `iss` and `sub` are the trust anchor (spec §4.1). Default `ROOT_VCTS`. */
+  rootVcts?: readonly string[];
   /**
    * DIDs a member credential may name in `memberOf` after its organisation
    * (spec §4.3 step 7); the trust anchor DID never counts as one. Default none.
@@ -152,6 +159,7 @@ interface Ctx {
   maxDepth: number;
   memberVcts: readonly string[];
   organisationVcts: readonly string[];
+  rootVcts: readonly string[];
   programmeDids: ReadonlySet<string>;
   maxPathLength: number;
 }
@@ -1213,8 +1221,9 @@ async function verifyPayloadChain(
     throw new Fail("unknown-vct", depth, String(p.vct));
   }
 
-  // The trust anchor's own organisation credential is the root.
-  if (p.evidence.length === 0 && p.iss === ctx.ta && p.sub === ctx.ta && ctx.organisationVcts.includes(vct)) {
+  // An organisation credential with a root vct about the trust anchor itself ends the chain (§4.1).
+  const root = ctx.organisationVcts.includes(vct) && ctx.rootVcts.includes(vct);
+  if (p.evidence.length === 0 && p.iss === ctx.ta && p.sub === ctx.ta && root) {
     return [];
   }
   if (p.evidence.length !== 1) throw new Fail("evidence-count", depth);
@@ -1309,6 +1318,7 @@ async function context(options: EvidenceOptions): Promise<Ctx> {
     maxDepth,
     memberVcts,
     organisationVcts: options.organisationVcts ?? ORGANISATION_VCTS,
+    rootVcts: options.rootVcts ?? ROOT_VCTS,
     programmeDids,
     maxPathLength,
   };

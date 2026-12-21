@@ -67,6 +67,7 @@ __all__ = [
     "INSTRUCTION_CONTEXT",
     "MEMBER_VCTS",
     "ORGANISATION_VCTS",
+    "ROOT_VCTS",
     "DEFAULT_MAX_EVIDENCE_DEPTH",
     "DEFAULT_INSTRUCTION_MAX_AGE",
     "Approver",
@@ -110,6 +111,12 @@ ORGANISATION_VCTS = (
     "simpulseid:ParticipantCredential",
     "simpulseid:AscsBaseMembershipCredential",
     "simpulseid:AscsEnvitedMembershipCredential",
+)
+# Organisation vcts that may be the root (spec §4.1): about the trust anchor
+# itself, with evidence: []. A programme membership is never the root.
+ROOT_VCTS = (
+    "haven:OrganisationCredential",
+    "simpulseid:ParticipantCredential",
 )
 
 _CLOCK_SKEW_SECONDS = 60
@@ -260,6 +267,7 @@ class _Ctx:
     max_depth: int
     member_vcts: tuple[str, ...]
     organisation_vcts: tuple[str, ...]
+    root_vcts: tuple[str, ...]
     programme_dids: frozenset[str]
     max_path_length: int
 
@@ -1304,12 +1312,14 @@ def _verify_payload_chain(
     if vct not in ctx.member_vcts and vct not in ctx.organisation_vcts:
         raise _Fail("unknown-vct", depth, str(vct))
 
-    # The trust anchor's own organisation credential is the root.
+    # An organisation credential with a root vct about the trust anchor itself
+    # ends the chain (§4.1).
     if (
         len(p["evidence"]) == 0
         and p["iss"] == ctx.ta
         and p["sub"] == ctx.ta
         and vct in ctx.organisation_vcts
+        and vct in ctx.root_vcts
     ):
         return []
     if len(p["evidence"]) != 1:
@@ -1359,6 +1369,7 @@ def _context(
     max_depth: int,
     member_vcts: Iterable[str] | None,
     organisation_vcts: Iterable[str] | None,
+    root_vcts: Iterable[str] | None,
     programme_dids: Iterable[str],
     max_path_length: int,
 ) -> _Ctx:
@@ -1409,6 +1420,7 @@ def _context(
         organisation_vcts=tuple(
             ORGANISATION_VCTS if organisation_vcts is None else organisation_vcts
         ),
+        root_vcts=tuple(ROOT_VCTS if root_vcts is None else root_vcts),
         programme_dids=programme_dids,
         max_path_length=max_path_length,
     )
@@ -1424,6 +1436,7 @@ def verify_evidence_chain(
     max_depth: int = DEFAULT_MAX_EVIDENCE_DEPTH,
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
+    root_vcts: Iterable[str] | None = None,
     programme_dids: Iterable[str] = (),
     max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
 ) -> EvidenceChainResult:
@@ -1434,7 +1447,9 @@ def verify_evidence_chain(
     and authority. It does not check the expiry or revocation of the credential
     or of any approver credential. *programme_dids* lists the DIDs a member
     credential may name in ``memberOf`` after its organisation (spec §4.3 step
-    7); the trust anchor DID never counts as one. *max_path_length* bounds
+    7); the trust anchor DID never counts as one. *root_vcts* lists the vcts
+    that pass with ``evidence: []`` when ``iss`` and ``sub`` are the trust
+    anchor (spec §4.1), ``ROOT_VCTS`` by default. *max_path_length* bounds
     every ``merklePath`` (spec §5.2): at most ``2^max_path_length`` payloads
     per assertion. Raises :class:`ValueError` when *max_depth*, *now* or
     *max_path_length* is not a non-negative integer.
@@ -1449,6 +1464,7 @@ def verify_evidence_chain(
             max_depth,
             member_vcts,
             organisation_vcts,
+            root_vcts,
             programme_dids,
             max_path_length,
         )
@@ -1471,6 +1487,7 @@ def verify_evidence_for_payload(
     max_depth: int = DEFAULT_MAX_EVIDENCE_DEPTH,
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
+    root_vcts: Iterable[str] | None = None,
     programme_dids: Iterable[str] = (),
     max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
 ) -> EvidenceChainResult:
@@ -1495,6 +1512,7 @@ def verify_evidence_for_payload(
             max_depth,
             member_vcts,
             organisation_vcts,
+            root_vcts,
             programme_dids,
             max_path_length,
         )
@@ -1532,6 +1550,7 @@ def verify_instruction_evidence(
     max_depth: int = DEFAULT_MAX_EVIDENCE_DEPTH,
     member_vcts: Iterable[str] | None = None,
     organisation_vcts: Iterable[str] | None = None,
+    root_vcts: Iterable[str] | None = None,
     programme_dids: Iterable[str] = (),
     max_path_length: int = DEFAULT_MAX_PATH_LENGTH,
 ) -> EvidenceChainResult:
@@ -1574,6 +1593,7 @@ def verify_instruction_evidence(
             max_depth,
             member_vcts,
             organisation_vcts,
+            root_vcts,
             programme_dids,
             max_path_length,
         )
