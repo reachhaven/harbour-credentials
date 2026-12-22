@@ -674,6 +674,31 @@ def generate() -> dict[str, Any]:
         "The trust anchor's own organisation credential, evidence: [] (the root).",
         tenant.sign(own_payload, own_disclosures, []),
     )
+    assert cases[-1]["expected"] == {"ok": True, "approvers": []}
+    ta_programme = (
+        {**own_payload, "vct": "simpulseid:AscsBaseMembershipCredential"},
+        own_disclosures,
+    )
+    credential_case(
+        "trust-anchor-programme-unapproved",
+        "A programme membership (organisation vct) about the trust anchor itself, evidence: []: "
+        "not a root vct, so it needs an approval like any other credential.",
+        tenant.sign(*ta_programme, []),
+    )
+    assert cases[-1]["expected"] == {
+        "ok": False,
+        "reason": "evidence-count",
+        "depth": 0,
+    }, cases[-1]["expected"]
+    credential_case(
+        "trust-anchor-programme-approved",
+        "The same programme membership about the trust anchor, approved by a trust anchor admin.",
+        tenant.issue(ta_programme, ta_admin, by_ta)[1],
+    )
+    assert cases[-1]["expected"] == {
+        "ok": True,
+        "approvers": [{"sub": by_ta["sub"], "memberOf": ta, "via": "trust-anchor"}],
+    }, cases[-1]["expected"]
     _, acme_org = tenant.issue(
         tenant.prepare_organisation(acme, "Acme GmbH"), ta_admin, by_ta
     )
