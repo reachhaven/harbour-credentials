@@ -82,7 +82,7 @@ export const CONSTANTS: Record<Model, Record<string, Constant>> = {
     QuorumAdminChanges: {
       kind: "rule", status: "design",
       title: "Seating, demoting and revoking a trust anchor admin needs m approvals",
-      carriedBy: "§4.5 chain checks 2 and 3 count m evidence objects on a `credential` entry that seats or demotes and on a `revocation` entry. A credential approved by its holder's own passkeys alone needs no other approval. It changes the holder's passkeys and, since every credential carries a new `exp`, may renew the seat too.",
+      carriedBy: "§4.5 chain checks 2 and 3 count m evidence objects on a `credential` entry that seats or demotes and on a `revocation` entry. A credential approved by its holder's own passkeys alone needs no other approval. It changes the holder's passkeys and, since every credential carries a new `exp`, may renew the seat too; with `RenewalNeedsQuorum` (Q9) it keeps the seat's `exp`, and a renewal needs m.",
     },
     Witness: {
       kind: "rule", status: "design",
@@ -115,14 +115,41 @@ export const CONSTANTS: Record<Model, Record<string, Constant>> = {
       carriedBy: "§4.5 replay of `revocation`: remove the record of the `sub` whose credential had that `jti`. 2.0.0 removes only a record whose current `jti` matches, which a successor credential evades.",
     },
     RenewalNeedsQuorum: {
-      kind: "rule", status: "candidate",
+      kind: "rule", status: "design",
       title: "A credential that ends later than its holder's seat needs m approvals, the holder's own renewal included",
       carriedBy: "§4.5 chain check 2: the replay compares the `exp` of a logged credential with the `exp` of its holder's record. A later one counts m evidence objects. A credential approved by its holder alone keeps the record's `exp`.",
     },
     RecoveryBelowQuorum: {
-      kind: "rule", status: "candidate",
+      kind: "rule", status: "design",
       title: "m recovery shareholders seat someone without an active passkey while fewer admins than m have one, not only once none has",
       carriedBy: "§4.5 chain check 2: the replay counts the admins with an active passkey at the entry's `iat` and at its log time, and opens recovery while they are fewer than m, for a `sub` that is none of them. An entry that carries a recovery share counts recovery shares alone. New: no recovery evidence object exists in 2.0.0 (see the spec changes).",
+    },
+    MinQuorum: {
+      kind: "rule", on: "2", status: "design",
+      title: "m is never below 2: no single admin and no single stolen passkey acts on the security layer",
+      carriedBy: "§4.5 chain check 2: the replay refuses a change of m below 2, and the first entry seats at least two founders with m of at least 2. 2.0.0 has one admin and no m. The models " +
+        "show the refusal of a lower m; only the honest genesis writes a first entry, so its count of founders is " +
+        "argued, not modelled.",
+    },
+    ShareRotation: {
+      kind: "rule", status: "design",
+      title: "m admins replace the recovery shares, so a lost or leaked share does not stay in force",
+      carriedBy: "§4.5 chain check 2: a new `recovery_shares` entry, approved like a change of m, names the shares in force from then on. The replay checks a recovery share against the shares in force, not against the first entry's.",
+    },
+    RecoveryThreshold: {
+      kind: "rule", status: "design",
+      title: "Recovery needs a threshold of its own, never above the number of recovery shares, not the m in force",
+      carriedBy: "§4.5 chain check 2: the first entry and every `recovery_shares` entry set the recovery threshold, at least 2 and at most the shares they name. A recovery entry needs that many shares. A change of m leaves it as it is.",
+    },
+    AnchorChecks: {
+      kind: "rule", status: "design",
+      title: "The honest parties build on the anchored log, and no entry that fails on it counts",
+      carriedBy: "§4.5 and §7: an author reads the anchored key log and submits only an entry that passes the chain check on it, and the replay skips an anchored entry that fails, so no entry anyone anchors stops the log from replaying. The models check the first half; their operator anchors only a log that replays, so the skip is argued, not modelled.",
+    },
+    FreshPasskeys: {
+      kind: "rule", status: "design",
+      title: "No honest entry lists a passkey again once it is no longer active",
+      carriedBy: "§4.5: a seat lists the holder's passkey only while it is active; anyone whose passkey was removed or whose seat lapsed registers a new one, a recovery included, and a removed second passkey is not added again. The replay can check it: a credential entry that lists a passkey an earlier entry listed and that is no longer active fails.",
     },
 
     TrustAnchorPeople: world("The trust anchor admins; with m-of-n, the founders"),
@@ -194,9 +221,9 @@ export const CONSTANTS: Record<Model, Record<string, Constant>> = {
       carriedBy: "New: the logged removal records the kind and the subject of its target. A verifier of a member chain never sees the organisation credential, so the instruction alone has to say that it removes organisation O.",
     },
     TaQuorum: {
-      kind: "rule", on: "2", status: "candidate",
-      title: "Two trust anchor admins approve an organisation credential and an organisation admin's seat",
-      carriedBy: "§4.1: `evidence` of a credential that needs trust anchor authority holds two objects by different admins of the key log. 2.0.0 allows exactly one.",
+      kind: "rule", on: "2", status: "design",
+      title: "m trust anchor admins, two in the models, approve an organisation credential and an organisation admin's seat",
+      carriedBy: "§4.1: `evidence` of a credential that needs trust anchor authority holds m objects by different admins of the key log, the m of the key log (Q10); the models set two. 2.0.0 allows exactly one.",
     },
     OrgLogs: {
       kind: "option",

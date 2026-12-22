@@ -4,14 +4,16 @@
 ///
 /// Every key log entry is abstract: a credential entry that seats an admin (`Seat`) or demotes one (`Demote`), a
 /// `revocation` entry (`Revoke`), a `passkey_revoked` entry (`PkRev`), and, with m-of-n approvals, a genesis entry
-/// that seats every founding admin at once (`Found`) and an entry that changes m (`Threshold`, new value in `m`). The JWT, the hash chain and the WebAuthn bytes are given: the
+/// that seats every founding admin at once (`Found`), an entry that changes m (`Threshold`, new value in `m`) and,
+/// with `ShareRotation`, an entry that replaces the recovery shares (`Shares`, new shares in `recovery`). The JWT, the
+/// hash chain and the WebAuthn bytes are given: the
 /// operator recomputes any hash and signs any credential, but makes no passkey assertion for a key it does not hold.
 /// What the evidence of an entry says is `ev`, with the further evidence objects of a quorum in `co`; when its
 /// passkeys really signed is `signedAt`. A credential entry carries its `jti`; a `revocation` entry carries the `jti`
 /// of the credential it revokes (§4.5 "Replay").
 module keyLog {
   type Key = { who: str, gen: int }
-  type Kind = Seat | Demote | Revoke | PkRev | Found | Threshold
+  type Kind = Seat | Demote | Revoke | PkRev | Found | Threshold | Shares
   /// The evidence an entry carries: a passkey assertion by `ByKey(k)`, the logged credential's own passkey
   /// (`SelfApproved`, the bootstrap of §4.5 chain check 2), none (`Unsigned`), or a recovery key named in the first
   /// entry (`ByRecovery(k)`, the proposed fix).
@@ -103,13 +105,40 @@ module keyLog {
   /// has, for someone who has no active passkey. An entry that carries a recovery share is then a recovery: it counts
   /// recovery shares alone and needs m of them, so an admin's passkey and a share never fill one quorum together.
   const RecoveryBelowQuorum: bool
+  /// Rule: the lowest m a change of m may set. 2 in the decided design: no single admin and no single stolen passkey
+  /// acts on the security layer, whatever the admins decide later. 1 is the 2.0.0 bound.
+  const MinQuorum: int
+  /// Rule: whether m admins can replace the recovery shares with a `Shares` entry, so that a lost or leaked share does
+  /// not stay in force. Without it the first entry's recovery shares are the only ones there ever are.
+  const ShareRotation: bool
+  /// Rule: whether recovery counts against a threshold of its own, set by the first entry (`Quorum`) and by a `Shares`
+  /// entry, instead of the m in force. Without it a change of m changes what recovery needs, and an m above the
+  /// number of recovery shares leaves recovery out of reach for good.
+  const RecoveryThreshold: bool
+  /// Rule (`Witness` only): the honest parties read the anchored log and submit only an entry that passes the chain
+  /// check on it, and the replay skips an anchored entry that fails. The model gives the witness no failing entry
+  /// instead. Without it they build on their own record, the honest log, and an entry that fails on the anchored log
+  /// is anchored anyway, after which no log replays.
+  const AnchorChecks: bool
+  /// Rule: no honest entry lists a passkey again once it is no longer active. A seat lists the person's passkey only
+  /// while it is still active; a person whose passkey was removed or whose seat lapsed registers a new one, and a
+  /// second passkey that was removed is not added again. Without it the honest parties list the person's passkey
+  /// again, and the model then counts it as honest, which takes it from the operator. With it a passkey that leaves
+  /// the honest set stays a former one for good.
+  const FreshPasskeys: bool
 
   val Operator = "X"
   val OperatorKey: Key = { who: Operator, gen: 0 }
   val RecoveryKeys: Set[Key] = RecoveryHolders.map(r => { who: r, gen: 0 })
   val NoKey: Key = { who: "", gen: 0 }
-  /// A fixed order of the people, for the actions that pick the first approvers.
-  pure def rank(p: str): int = if (p == "A1" or p == "R1" or p == "R") 1 else if (p == "A2" or p == "R2") 2 else 3
+  /// The recovery share that is lost or leaks, and the share that replaces it (`ShareRotation`).
+  val ReplacedShare: Key = { who: "R1", gen: 0 }
+  val NewShare: Key = { who: "R3", gen: 0 }
+  /// A fixed order of the people, for the actions that pick the first approvers. Distinct for A1 to A9: a module with
+  /// other admin names adds them here, or two of them share a rank and a founder `jti`.
+  pure def rank(p: str): int =
+    if (p == "A1" or p == "R1" or p == "R") 1 else if (p == "A2" or p == "R2") 2 else if (p == "A4") 4 else if (p == "A5") 5
+    else if (p == "A6") 6 else if (p == "A7") 7 else if (p == "A8") 8 else if (p == "A9") 9 else 3
 
   /// The clock; the issuer stamps `iat` and `at`, the operator may stamp any earlier instant.
   var now: int
@@ -151,6 +180,7 @@ module keyLog {
       | PkRev => if (m.keys().contains(e.sub)) m.set(e.sub, { ...m.get(e.sub), keys: m.get(e.sub).keys.exclude(Set(e.key)) }) else m
       | Found => e.founders.fold(m, (acc, f) => acc.put(f.who, { keys: Set(f), iat: e.iat, exp: e.exp, jti: founderJti(e, f.who) }))
       | Threshold => m
+      | Shares => m
     }
   )
 
@@ -210,7 +240,7 @@ module keyLog {
       | SelfApproved => approvedBy(prefix, e, e.key, checkAt) or selfOk(prefix, i, e, bootstrap)
       | Unsigned => e.kind == PkRev and not(signedPk)
       | ByRecovery(k) =>
-        if (bootstrap == "Recovery" and e.kind == Seat and i > 0) prefix[0].recovery.contains(k) and recoveryOpen(prefix, e) else false
+        if (bootstrap == "Recovery" and e.kind == Seat and i > 0) sharesAfter(prefix).contains(k) and recoveryOpen(prefix, e) else false
     }
 
   pure def approvals(e: Entry): Set[Ev] = Set(e.ev).union(e.co)
@@ -251,18 +281,29 @@ module keyLog {
   pure def thresholdAfter(prefix: List[Entry], initial: int): int =
     prefix.foldl(initial, (m, e) => if (e.kind == Threshold) e.m else m)
 
+  /// How many recovery shares a recovery needs after `prefix`: with `RecoveryThreshold` the threshold of the last
+  /// `Shares` entry, or `Quorum` from the first entry, else the m in force.
+  pure def recoveryNeedAfter(prefix: List[Entry]): int =
+    if (RecoveryThreshold) prefix.foldl(Quorum, (r, e) => if (e.kind == Shares) e.m else r) else thresholdAfter(prefix, Quorum)
+
+  /// The recovery shares in force after `prefix`: those of the last `Shares` entry, or else the first entry's.
+  pure def sharesAfter(prefix: List[Entry]): Set[Key] =
+    prefix.foldl(Set(), (s, e) => if (e.kind == Shares or s == Set()) e.recovery else s)
+
   /// Entry `e` is a recovery: its first evidence object is a recovery share, or with `RecoveryBelowQuorum` any of
   /// them is.
   pure def isRecovery(e: Entry): bool = if (RecoveryBelowQuorum) approvals(e).exists(a => isShare(a)) else isShare(e.ev)
 
-  /// How many distinct approving passkeys entry `e` needs after `prefix`: m for the security layer (genesis,
-  /// recovery, changing m, with `QuorumAdminChanges` seating, demoting and revoking an admin, and with
-  /// `RenewalNeedsQuorum` a renewal), one otherwise.
+  /// How many distinct approving passkeys entry `e` needs after `prefix`: m for the security layer (genesis, changing
+  /// m, replacing the recovery shares, with `QuorumAdminChanges` seating, demoting and revoking an admin, and with
+  /// `RenewalNeedsQuorum` a renewal), the recovery threshold for a recovery (`recoveryNeedAfter`, m without
+  /// `RecoveryThreshold`), one otherwise.
   def needed(prefix: List[Entry], e: Entry): int = {
     val m = thresholdAfter(prefix, Quorum)
     if (e.kind == Found) Quorum
-    else if (isRecovery(e)) m
+    else if (isRecovery(e)) recoveryNeedAfter(prefix)
     else if (e.kind == Threshold) m
+    else if (e.kind == Shares) m
     else if (e.kind == PkRev) (if (PkRevNeedsQuorum and QuorumAdminChanges and not(ownRemoval(prefix, e))) m else 1)
     else if ((ownRenewal(prefix, e) and not(RenewalNeedsQuorum and extendsSeat(prefix, e))) or not(QuorumAdminChanges)) 1
     else m
@@ -299,12 +340,26 @@ module keyLog {
     else if (LoggedOnce == "Credentials" and not(Set(Seat, Demote, Found).contains(l[i].kind))) true
     else 0.to(i - 1).forall(j => material(l[j]) != material(l[i]))
 
+  /// A `Shares` entry names at least as many shares as recovery needs after it: with `RecoveryThreshold` the threshold
+  /// it sets, which is never below `MinQuorum`, else the m in force.
+  pure def sharesOk(prefix: List[Entry], e: Entry): bool =
+    if (RecoveryThreshold) MinQuorum <= e.m and e.m <= e.recovery.size()
+    else thresholdAfter(prefix, Quorum) <= e.recovery.size()
+
+  /// The first entry with m-of-n: m is at least `MinQuorum`, it seats at least m founders, and with recovery keys it
+  /// names at least m shares.
+  // The two counts apply to every MultiSig module, not only to the decided ones. No module seats fewer founders or
+  // names fewer shares than its m, so no verdict depends on them: the records from before the decisions are unchanged.
+  pure def foundOk(e: Entry): bool =
+    MinQuorum <= Quorum and Quorum <= e.founders.size() and (Bootstrap != "Recovery" or Quorum <= e.recovery.size())
+
   /// §4.5 chain check 2 and 3 for entry `i`, against the entries before it, in the variant's rules: enough distinct
   /// approvers whose evidence objects each pass.
   def entryOk(prefix: List[Entry], i: int, e: Entry, bootstrap: str, signedPk: bool, checkAt: bool): bool =
     e.iat <= e.at and keysBelongToOneAdmin(prefix, e) and
       approvers(prefix, i, e, bootstrap, signedPk, checkAt)
-        >= needed(prefix, e) and (e.kind != Threshold or (1 <= e.m and e.m <= TrustAnchorPeople.size()))
+        >= needed(prefix, e) and (e.kind != Threshold or (MinQuorum <= e.m and e.m <= TrustAnchorPeople.size())) and
+          (e.kind != Shares or (ShareRotation and sharesOk(prefix, e))) and (e.kind != Found or foundOk(e))
 
   def chainOk(l: List[Entry], bootstrap: str, signedPk: bool, checkAt: bool): bool =
     l.indices().forall(i =>
@@ -327,8 +382,15 @@ module keyLog {
   val accepted = acceptedLog(log)
   val lastAt = if (log.length() == 0) 0 else log[log.length() - 1].at
   val honestKeys = keysAt(honestLog, now)
+  /// The log the honest parties build on: with `Witness` and `AnchorChecks` the anchored log, which they read before
+  /// they submit, else their own record, the honest log.
+  val viewLog: List[Entry] = if (Witness and AnchorChecks) wlog else honestLog
+  val viewKeys = keysAt(viewLog, now)
   def cur(p: str): Key = { who: p, gen: gen.get(p) }
-  def mayAct(p: str): bool = honestKeys.contains(cur(p))
+  /// `p` can act: the log the honest parties build on lists `p`'s current passkey as active and, with
+  /// `FreshPasskeys`, so does their own record. A passkey `p` removed stays removed for `p` even when the operator
+  /// lists it again.
+  def mayAct(p: str): bool = viewKeys.contains(cur(p)) and (if (FreshPasskeys) honestKeys.contains(cur(p)) else true)
 
   /// What a verifier that fetches `l` at `t` with head `v` and witnessed log `w` shows: whether it accepts the log,
   /// and the admin passkeys active at `t` if it does.
@@ -361,12 +423,13 @@ module keyLog {
   /// The nonce of the next honest entry: none in the modules that do not model logging an entry again.
   val nextNonce = if (Relogging) honestLog.length() + 1 else 0
 
-  /// An honest party appends `e0`, stamped now and with a nonce of its own, to the served log and to the honest log.
+  /// An honest party appends `e0`, stamped now and with a nonce of its own, to the served log and to the honest log,
+  /// once it passes the chain check on the log they build on.
   action appendHonest(e0: Entry, g: str -> int): bool = {
     val e = { ...e0, nonce: nextNonce }
     all {
-      honestLog.length() < MaxLog, log.length() < MaxLog,
-      chainOk(honestLog.append(e), Bootstrap, SignedPkRevoked, CheckAtLogTime),
+      honestLog.length() < MaxLog, log.length() < MaxLog, viewLog.length() < MaxLog,
+      chainOk(viewLog.append(e), Bootstrap, SignedPkRevoked, CheckAtLogTime),
       becomes(now, log.append(e), honestLog.append(e), view, g, honestPartyWaitsForWitness(e)),
       operatorMoves' = operatorMoves,
     }
@@ -376,9 +439,9 @@ module keyLog {
     { kind: kind, sub: sub, key: key, key2: NoKey, iat: t, at: t, exp: 0, ev: ev, co: Set(), signedAt: t, recovery: Set(),
       founders: Set(), m: 0, jti: 0, nonce: 0 }
 
-  /// The second passkey `p`'s admin credential lists in the honest log, or `NoKey`.
+  /// The second passkey `p`'s admin credential lists in the log the honest parties build on, or `NoKey`.
   def secondKey(p: str): Key = {
-    val m = recordsAt(honestLog, now)
+    val m = recordsAt(viewLog, now)
     if (SecondPasskeys and m.keys().contains(p) and m.get(p).keys.contains({ who: p, gen: 2 })) { who: p, gen: 2 } else NoKey
   }
   /// An honest credential entry: the issuer gives it a `jti` no other credential holds; it keeps the second passkey
@@ -386,11 +449,11 @@ module keyLog {
   def seatEntry(p: str, k: Key, ev: Ev): Entry =
     { ...entry(Seat, p, k, now, ev), key2: if (TrustAnchorPeople.contains(p)) secondKey(p) else NoKey, exp: now + Validity,
       jti: honestLog.length() + 1 }
-  /// The `jti` of `p`'s admin credential in the honest log, which a `revocation` entry names.
-  def honestJti(p: str): int = recordsAt(honestLog, now).get(p).jti
+  /// The `jti` of `p`'s admin credential in the log the honest parties build on, which a `revocation` entry names.
+  def honestJti(p: str): int = recordsAt(viewLog, now).get(p).jti
   /// The `exp` of a credential by which active admin `p` changes their own passkeys: a renewal as well, or with
   /// `RenewalNeedsQuorum` the `exp` of `p`'s seat, so that their approval alone still suffices.
-  def ownChangeExp(p: str): int = if (RenewalNeedsQuorum) recordsAt(honestLog, now).get(p).exp else now + Validity
+  def ownChangeExp(p: str): int = if (RenewalNeedsQuorum) recordsAt(viewLog, now).get(p).exp else now + Validity
 
   /// The founders who approve the genesis entry, by name order: `Quorum` of them.
   val foundingApprovers: Set[Key] = TrustAnchorPeople.filter(p => TrustAnchorPeople.filter(q => rank(q) < rank(p)).size() < Quorum)
@@ -413,33 +476,41 @@ module keyLog {
   /// An active admin `a` approves a trust anchor admin credential for `p` (a new seat or a renewal); the issuer
   /// signs it and logs it.
   action seat(a: str, p: str): bool = all {
-    honestLog.length() > 0, mayAct(a), appendHonest(seatEntry(p, cur(p), ByKey(cur(a))), gen),
+    honestLog.length() > 0, mayAct(a), appendHonest(honestSeat(p, ByKey(cur(a))), genAfterSeat(p)),
   }
 
-  /// Two active admins `a` and `b` approve a seat, a demotion or a revocation for `p` together (m of 2 in force).
+  /// The approvals beside `a`'s that the honest admins give an entry of the security layer: every other admin who can
+  /// act now. With two admins that is the other one; with three and m = 3 all three approve.
+  def coApprovals(a: str): Set[Ev] = TrustAnchorPeople.filter(q => q != a and mayAct(q)).map(q => ByKey(cur(q)))
+  /// `a` is the first in name order of the admins who can act, whose approval the entry carries as `ev`.
+  def leads(a: str): bool = TrustAnchorPeople.forall(q => mayAct(q) implies rank(a) <= rank(q))
+
+  /// Two active admins `a` and `b` or more approve a seat, a demotion or a revocation for `p` together: every admin
+  /// who can act approves.
   action quorumChange(kind: Kind, a: str, b: str, p: str): bool = all {
-    MultiSig, rank(a) < rank(b), honestLog.length() > 0, mayAct(a), mayAct(b),
-    kind == Seat or recordsAt(honestLog, now).keys().contains(p),
-    val base = if (kind == Seat) seatEntry(p, cur(p), ByKey(cur(a)))
+    MultiSig, rank(a) < rank(b), honestLog.length() > 0, mayAct(a), mayAct(b), leads(a),
+    kind == Seat or recordsAt(viewLog, now).keys().contains(p),
+    val base = if (kind == Seat) honestSeat(p, ByKey(cur(a)))
       else { ...entry(kind, p, NoKey, now, ByKey(cur(a))), jti: if (kind == Revoke) honestJti(p) else 0 }
-    appendHonest({ ...base, co: Set(ByKey(cur(b))) }, gen),
+    appendHonest({ ...base, co: coApprovals(a) }, if (kind == Seat) genAfterSeat(p) else gen),
   }
 
   /// An active admin replaces their passkey: the successor credential lists the new passkey and is approved by
   /// the old one.
   action rotate(p: str): bool = all {
-    mayAct(p), gen.get(p) == 0,
-    appendHonest({ ...seatEntry(p, { who: p, gen: 1 }, ByKey(cur(p))), exp: ownChangeExp(p) }, gen.set(p, 1)),
+    mayAct(p), if (FreshPasskeys) true else gen.get(p) == 0,
+    appendHonest({ ...seatEntry(p, { who: p, gen: freshGen(p) }, ByKey(cur(p))), exp: ownChangeExp(p) },
+      gen.set(p, freshGen(p))),
   }
 
   /// An active admin `a` approves the successor of `p`'s credential with `role: member`.
   action demote(a: str, p: str): bool = all {
-    mayAct(a), recordsAt(honestLog, now).keys().contains(p), appendHonest(entry(Demote, p, NoKey, now, ByKey(cur(a))), gen),
+    mayAct(a), recordsAt(viewLog, now).keys().contains(p), appendHonest(entry(Demote, p, NoKey, now, ByKey(cur(a))), gen),
   }
 
   /// An active admin `a` approves a `haven:RevokeCredential` instruction for `p`'s admin credential.
   action revoke(a: str, p: str): bool = all {
-    mayAct(a), recordsAt(honestLog, now).keys().contains(p),
+    mayAct(a), recordsAt(viewLog, now).keys().contains(p),
     appendHonest({ ...entry(Revoke, p, NoKey, now, ByKey(cur(a))), jti: honestJti(p) }, gen),
   }
 
@@ -452,14 +523,18 @@ module keyLog {
   /// An active admin adds a second passkey: the successor credential lists both and is approved by the first.
   action addPasskey(p: str): bool = all {
     SecondPasskeys, mayAct(p), secondKey(p) == NoKey,
+    if (FreshPasskeys) not(honestLog.indices().exists(j => seatsKey(honestLog[j], { who: p, gen: 2 }))) else true,
     appendHonest({ ...seatEntry(p, cur(p), ByKey(cur(p))), key2: { who: p, gen: 2 }, exp: ownChangeExp(p) }, gen),
   }
 
   /// An admin lost their first passkey: their second passkey approves a successor credential that lists a new first
-  /// passkey and the second.
+  /// passkey and the second. With `FreshPasskeys` the second passkey does it also after the first was removed, as
+  /// long as both logs list the second as active.
   action rotateBySecond(p: str): bool = all {
-    SecondPasskeys, mayAct(p), gen.get(p) == 0, secondKey(p) != NoKey,
-    appendHonest({ ...seatEntry(p, { who: p, gen: 1 }, ByKey(secondKey(p))), exp: ownChangeExp(p) }, gen.set(p, 1)),
+    SecondPasskeys, secondKey(p) != NoKey,
+    if (FreshPasskeys) (viewKeys.contains(secondKey(p)) and honestKeys.contains(secondKey(p))) else (mayAct(p) and gen.get(p) == 0),
+    appendHonest({ ...seatEntry(p, { who: p, gen: freshGen(p) }, ByKey(secondKey(p))), exp: ownChangeExp(p) },
+      gen.set(p, freshGen(p))),
   }
 
   /// An admin removes their second passkey, approved by their first.
@@ -469,33 +544,63 @@ module keyLog {
 
   /// While no admin key is active, a person self-approves a new trust anchor admin credential (2.0.0 re-bootstrap).
   action rebootstrap(p: str): bool = all {
-    Bootstrap == "WhileEmpty", honestLog.length() > 0, honestKeys == Set(),
-    appendHonest(seatEntry(p, cur(p), SelfApproved), gen),
+    Bootstrap == "WhileEmpty", honestLog.length() > 0, viewKeys == Set(),
+    appendHonest(honestSeat(p, SelfApproved), genAfterSeat(p)),
   }
 
-  /// The recovery keys that approve a recovery, by name order: `Quorum` of them, the first as `ev`.
-  val recoveryShares: Set[Key] = RecoveryKeys.filter(k => RecoveryKeys.filter(j => rank(j.who) < rank(k.who)).size() < Quorum)
-  val firstShare: Key = RecoveryKeys.filter(k => RecoveryKeys.forall(j => rank(k.who) <= rank(j.who))).fold(NoKey, (_, k) => k)
+  /// The generation of the next passkey `p` registers: the replacement, then 3 on (2 is the second passkey).
+  def freshGen(p: str): int = if (gen.get(p) == 0) 1 else if (gen.get(p) == 1) 3 else gen.get(p) + 1
+  /// The passkey an honest seat for `p` lists: with `FreshPasskeys` the current one only while `p` can act, else a
+  /// new one no entry lists yet; without it the current one.
+  def seatKey(p: str): Key = if (FreshPasskeys and not(mayAct(p))) { who: p, gen: freshGen(p) } else cur(p)
+  /// An honest seat for `p` approved by `ev`: it lists `seatKey(p)` and, with `FreshPasskeys`, the second passkey
+  /// only while the honest log lists it as active.
+  def honestSeat(p: str, ev: Ev): Entry = {
+    val e = seatEntry(p, seatKey(p), ev)
+    if (FreshPasskeys and not(honestKeys.contains(e.key2))) { ...e, key2: NoKey } else e
+  }
+  /// The passkey generations after an honest seat for `p`.
+  def genAfterSeat(p: str): str -> int = gen.set(p, seatKey(p).gen)
 
-  /// Two active admins `a` and `b` change m to `m` (m of 2 in force).
+  /// The recovery shares in force in the log the honest parties build on.
+  val sharesNow: Set[Key] = sharesAfter(viewLog)
+  /// Those of them an honest shareholder holds: not the operator's own key, should a `Shares` entry name it.
+  val heldShares: Set[Key] = sharesNow.filter(k => k.who != Operator)
+  /// The recovery shares that approve a recovery, by name order: as many as recovery needs with
+  /// `RecoveryThreshold`, else `Quorum`, the first as `ev`.
+  val recoveryShares: Set[Key] =
+    heldShares.filter(k => heldShares.filter(j => rank(j.who) < rank(k.who)).size() <
+                           (if (RecoveryThreshold) recoveryNeedAfter(viewLog) else Quorum))
+  val firstShare: Key = heldShares.filter(k => heldShares.forall(j => rank(k.who) <= rank(j.who))).fold(NoKey, (_, k) => k)
+
+  /// Two active admins `a` and `b` or more change m to `m`: every admin who can act approves.
   action changeThreshold(a: str, b: str, m: int): bool = all {
-    MultiSig, rank(a) < rank(b), honestLog.length() > 0, mayAct(a), mayAct(b),
-    m != thresholdAfter(honestLog, Quorum),
-    appendHonest({ ...entry(Threshold, "", NoKey, now, ByKey(cur(a))), co: Set(ByKey(cur(b))), m: m }, gen),
+    MultiSig, rank(a) < rank(b), honestLog.length() > 0, mayAct(a), mayAct(b), leads(a),
+    m != thresholdAfter(viewLog, Quorum),
+    appendHonest({ ...entry(Threshold, "", NoKey, now, ByKey(cur(a))), co: coApprovals(a), m: m }, gen),
   }
 
-  /// While no admin key is active, `Quorum` of the recovery holders the first entry names approve a new admin for
-  /// `p`. With `RecoveryBelowQuorum` they do so while fewer admins than m are active, for someone who is not.
+  /// Two active admins `a` and `b` or more replace recovery share R1, lost or leaked, by R3's (`ShareRotation`): every
+  /// admin who can act approves.
+  action replaceShare(a: str, b: str): bool = all {
+    ShareRotation, MultiSig, rank(a) < rank(b), honestLog.length() > 0, mayAct(a), mayAct(b), leads(a),
+    sharesNow.contains(ReplacedShare),
+    appendHonest({ ...entry(Shares, "", NoKey, now, ByKey(cur(a))), co: coApprovals(a),
+                   recovery: sharesNow.exclude(Set(ReplacedShare)).union(Set(NewShare)), m: recoveryNeedAfter(viewLog) }, gen),
+  }
+
+  /// While no admin key is active, recovery shareholders in force approve a new admin for `p`: as many as recovery
+  /// needs with `RecoveryThreshold`, else `Quorum` of them, which a raised m can outgrow (S61). With `RecoveryBelowQuorum` they do so while fewer admins than m are active, for someone who is not.
   ///
-  /// The seat lists `cur(p)`, the passkey `p` holds now, even one `p` removed or one whose seat lapsed: the model
-  /// issues no new passkey on recovery, as a real recovery would. Listed again, that passkey is honest, so the
-  /// operator no longer holds it as a former passkey. Whether any verdict depends on this is not checked.
+  /// The seat lists `seatKey(p)`. Without `FreshPasskeys` that is `cur(p)`, the passkey `p` holds now, even one `p`
+  /// removed or one whose seat lapsed. Listed again, that passkey is honest, so the operator no longer holds it as a
+  /// former passkey.
   action recover(p: str): bool = all {
     Bootstrap == "Recovery", honestLog.length() > 0,
-    if (RecoveryBelowQuorum) belowQuorumAt(honestLog, now) and not(activeAdmins(honestLog, now).contains(p))
-    else honestKeys == Set(),
-    appendHonest({ ...seatEntry(p, cur(p), ByRecovery(firstShare)),
-                   co: recoveryShares.exclude(Set(firstShare)).map(k => ByRecovery(k)) }, gen),
+    if (RecoveryBelowQuorum) belowQuorumAt(viewLog, now) and not(activeAdmins(viewLog, now).contains(p))
+    else viewKeys == Set(),
+    appendHonest({ ...honestSeat(p, ByRecovery(firstShare)),
+                   co: recoveryShares.exclude(Set(firstShare)).map(k => ByRecovery(k)) }, genAfterSeat(p)),
   }
 
   /// The clock advances; admin credentials that are not renewed expire.
@@ -574,10 +679,12 @@ module keyLog {
   //
   // One move covers them: the operator logs an entry of any kind, for any admin, carrying any one or two evidence
   // objects it can get. Two suffice while m is at most 2: an entry the chain check accepts stays accepted with one
-  // passing evidence object (m = 1 or an admin's own change) or two of different admins.
+  // passing evidence object (m = 1 or an admin's own change) or two of different admins. With three admins m can be
+  // 3, but an operator with one insider and one recovery share has no third approval to add (argued).
 
-  /// Every passkey a trust anchor person can hold: the first, its replacement and the second.
-  val AllKeys: Set[Key] = TrustAnchorPeople.map(p => Set({ who: p, gen: 0 }, { who: p, gen: 1 }, { who: p, gen: 2 })).flatten()
+  /// Every passkey a trust anchor person can hold: the first (gen 0), its replacement (1), the second (2) and, with
+  /// `FreshPasskeys`, the new ones later seats register (3 on), at most one per entry.
+  val AllKeys: Set[Key] = TrustAnchorPeople.map(p => 0.to(MaxLog + 2).map(g => { who: p, gen: g })).flatten()
   /// Passkey `k` was a trust anchor admin passkey in the honest log and is no longer active: its owner was removed
   /// or their credential lapsed, or with `RotatedOutKeys` its owner replaced or removed it.
   def formerKey(k: Key): bool =
@@ -623,6 +730,10 @@ module keyLog {
                  s1, s2, iat, at),
   }
 
+  /// A change of the recovery shares to the operator's own key and the leaked share.
+  action operatorLogsShares(s1: Ev, s2: Ev, iat: int, at: int): bool =
+    operatorLogs({ ...entry(Shares, "", NoKey, iat, s1), recovery: Set(OperatorKey, ReplacedShare), m: MinQuorum }, s1, s2, iat, at)
+
   /// A change of m to 1.
   action operatorLogsThreshold(s1: Ev, s2: Ev, iat: int, at: int): bool = all {
     operatorLogs({ ...entry(Threshold, "", NoKey, iat, s1), m: 1 }, s1, s2, iat, at),
@@ -657,6 +768,7 @@ module keyLog {
           any {
             operatorLogsOwnSeat(s1, s2, iat, at),
             all { ColludersSignAnything, MultiSig, operatorLogsThreshold(s1, s2, iat, at) },
+            all { ColludersSignAnything, ShareRotation, operatorLogsShares(s1, s2, iat, at) },
             all { ColludersSignAnything, nondet p = oneOf(TrustAnchorPeople) nondet keep = oneOf(Set(true, false))
                   operatorLogsKeyChange(p, keep, s1, s2, iat, at) },
             all { ColludersSignAnything, nondet r = oneOf(removalChoices.union(Set({ kind: Found, p: "", k: NoKey })))
@@ -672,9 +784,14 @@ module keyLog {
     nondet p = oneOf(TrustAnchorPeople)
     any { genesis, seat(a, p), rotate(p), demote(a, p), revoke(a, p), removeOwnPasskey(p),
           rebootstrap(p), recover(p),
-          all { MultiSig, nondet b = oneOf(TrustAnchorPeople) nondet k = oneOf(Set(Seat, Demote, Revoke))
-                any { quorumChange(k, a, b, p), changeThreshold(a, b, 1),
-                      all { ThresholdRaises, changeThreshold(a, b, 2) } } } }
+          all { MultiSig, nondet b = oneOf(TrustAnchorPeople)
+                any { replaceShare(a, b),
+                      all { TrustAnchorPeople.size() > 2, nondet m = 3.to(TrustAnchorPeople.size()).oneOf()
+                                                          changeThreshold(a, b, m) },
+                      all { MinQuorum > 1, changeThreshold(a, b, MinQuorum) },
+                      all { nondet k = oneOf(Set(Seat, Demote, Revoke))
+                            any { quorumChange(k, a, b, p), changeThreshold(a, b, 1),
+                                  all { ThresholdRaises, changeThreshold(a, b, 2) } } } } } }
   }
 
   action operatorStep = {
@@ -827,30 +944,32 @@ module keyLog {
   val operatorRenewsNoSeat =
     claimed implies log.indices().forall(i => (foreign(i) and log[i].kind == Seat) implies not(extendsSeat(log.slice(0, i), log[i])))
 
-  /// Fewer admins than the m in force have an active passkey in the honest log: the premise of
+  /// Fewer admins than the m in force have an active passkey in the log the honest parties build on: the premise of
   /// `quorumCanBeRestored`.
-  val honestBelowQuorum = honestLog.length() > 0 and activeAdmins(honestLog, now).size() < thresholdAfter(honestLog, Quorum)
+  val honestBelowQuorum = viewLog.length() > 0 and activeAdmins(viewLog, now).size() < thresholdAfter(viewLog, Quorum)
 
   /// A credential entry the operator made is in an accepted log while every m the admins chose exceeds the
   /// compromise: the premise of `operatorRenewsNoSeat`.
   val operatorCredentialAccepted = claimed and log.indices().exists(i => foreign(i) and log[i].kind == Seat)
 
-  /// Every approval the honest parties can give a seat now: the passkeys of the admins active in the honest log,
-  /// every recovery share, and the seat's own passkey.
+  /// Every approval the honest parties can give a seat now: the active passkeys they hold in the log they build on,
+  /// every recovery share in force that an honest shareholder holds, and the seat's own passkey.
   val honestApprovalsNow: Set[Ev] =
-    honestKeys.map(k => ByKey(k)).union(RecoveryKeys.map(k => ByRecovery(k))).union(Set(SelfApproved))
+    viewKeys.filter(k => heldByHonest(k)).map(k => ByKey(k)).union(heldShares.map(k => ByRecovery(k))).union(Set(SelfApproved))
 
-  /// quorumCanBeRestored, a limit of the design: while fewer admins than m have an active passkey in the honest log,
+  /// quorumCanBeRestored, a limit of the design: while fewer admins than m have an active passkey in the log the
+  /// honest parties build on,
   /// the honest parties together can get a seat accepted for someone who has none. In the design a recovery share
   /// passes only while no admin passkey is active, and below m nothing but an admin's own entry passes
   /// (`belowQuorumApprovesOnlyOwnChanges`), so it breaks as soon as one admin but fewer than m remain, after a recovery
-  /// too. With `RecoveryBelowQuorum` it holds by that rule. It checks the chain check of the one entry, not the
-  /// length of the log.
+  /// too. With `RecoveryBelowQuorum` it holds by that rule, as long as recovery needs no more shares than are in force:
+  /// with a raised m and no `RecoveryThreshold` it breaks again (S61). It checks the chain check of the one entry, not
+  /// the length of the log.
   val quorumCanBeRestored = {
-    val remaining = activeAdmins(honestLog, now)
+    val remaining = activeAdmins(viewLog, now)
     honestBelowQuorum implies
       TrustAnchorPeople.exclude(remaining).exists(p => honestApprovalsNow.exists(a =>
-        entryOk(honestLog, honestLog.length(), { ...seatEntry(p, cur(p), a), co: honestApprovalsNow.exclude(Set(a)) },
+        entryOk(viewLog, viewLog.length(), { ...honestSeat(p, a), co: honestApprovalsNow.exclude(Set(a)) },
                 Bootstrap, SignedPkRevoked, CheckAtLogTime)))
   }
 
@@ -903,6 +1022,60 @@ module keyLog {
   /// operatorChangesNoThreshold: an accepted log holds no change of m the operator made.
   val operatorChangesNoThreshold = claimed implies log.indices().forall(i => breach(i) implies log[i].kind != Threshold)
 
+  /// operatorChangesNoShares: an accepted log holds no change of the recovery shares the operator made.
+  val operatorChangesNoShares = claimed implies log.indices().forall(i => breach(i) implies log[i].kind != Shares)
+
+  /// sharesCanBeReplaced: while at least m admins can approve with a passkey active in the log the honest parties
+  /// build on (`heldByHonest`: with `FreshPasskeys` only the admins who can act), they can get a change of the
+  /// recovery shares accepted that keeps as many shares as recovery needs, so a lost or leaked share does not stay in
+  /// force. It checks the chain check of that one entry, not the room left in the log.
+  val sharesCanBeReplaced = {
+    val held = viewKeys.filter(k => heldByHonest(k))
+    val byAdmins = held.map(k => ByKey(k))
+    (Bootstrap == "Recovery" and viewLog.length() > 0 and
+      held.map(k => ownerOf(viewLog, now, k)).size() >= thresholdAfter(viewLog, Quorum)) implies
+      byAdmins.exists(a => entryOk(viewLog, viewLog.length(),
+        { ...entry(Shares, "", NoKey, now, a), co: byAdmins.exclude(Set(a)),
+          recovery: sharesAfter(viewLog).exclude(Set(ReplacedShare)).union(Set(NewShare)), m: recoveryNeedAfter(viewLog) },
+        Bootstrap, SignedPkRevoked, CheckAtLogTime))
+  }
+
+  /// witnessedLogReplays (`Witness`): the anchored log replays, so the witness never holds a log that no verifier can
+  /// accept again. With `AnchorChecks` the honest parties check their entries on it first. The operator anchors only a
+  /// log that replays (`operatorServes` needs `valid`), so the replay's skip of a failing entry is never exercised.
+  val witnessedLogReplays = not(Witness) or wlog.length() == 0 or valid(wlog)
+
+  /// The latest `exp` the honest parties gave admin `p`'s seat.
+  def honestExp(p: str): int = honestLog.foldl(0, (x, e) =>
+    if (((e.kind == Seat and e.sub == p) or (e.kind == Found and e.founders.exists(k => k.who == p))) and e.exp > x) e.exp else x)
+
+  /// Passkey `k` approves for an honest person: not the operator's and, with `FreshPasskeys`, the current passkey of
+  /// an owner who can act. A second passkey alone approves no entry of the security layer, only a replacement of the
+  /// first, and a passkey that left the honest set is the operator's.
+  def heldByHonest(k: Key): bool = k.who != Operator and (if (FreshPasskeys) k == cur(k.who) and mayAct(k.who) else true)
+  /// honestEntriesListNoFormerKey: an honest entry lists a passkey only if no earlier honest entry lists it or it is
+  /// still active then. So a passkey that leaves the honest set never comes back, and the operator keeps it.
+  val honestEntriesListNoFormerKey = honestLog.indices().forall(i => AllKeys.forall(k => seatsKey(honestLog[i], k) implies
+    (not(honestLog.slice(0, i).indices().exists(j => seatsKey(honestLog[j], k))) or
+     keysAt(honestLog.slice(0, i), honestLog[i].iat).contains(k))))
+
+  /// The admins the replay counts in the log the honest parties build on for whom no honest party holds an active
+  /// passkey: an insider whose passkeys the operator changed, or a seat the operator holds itself. Either seat counts
+  /// towards m, so it keeps recovery shut, and none of the honest parties can approve with it.
+  val lockedOut: Set[str] = activeAdmins(viewLog, now).exclude(viewKeys.filter(k => heldByHonest(k)).map(k => ownerOf(viewLog, now, k)))
+  /// The key log is stalled: the replay counts m admins, so recovery is shut, but fewer than m of them can approve.
+  val stalled = viewLog.length() > 0 and not(belowQuorumAt(viewLog, now)) and
+    activeAdmins(viewLog, now).size() - lockedOut.size() < thresholdAfter(viewLog, Quorum)
+
+  /// stallIsBounded: while the key log is stalled, every admin locked out has a seat that ends no later than the
+  /// latest seat the honest parties gave them. So the stall ends when that seat lapses, and the operator cannot make
+  /// it last longer.
+  val stallIsBounded = stalled implies lockedOut.forall(p => recordsAt(viewLog, now).get(p).exp <= honestExp(p))
+
+  /// An accepted log holds an honest recovery after a change of m above the number of recovery shares in force.
+  val recoveredAboveTheShares = accepted and log.indices().exists(j => isRecovery(log[j]) and inList(honestLog, log[j]) and
+    thresholdAfter(log.slice(0, j), Quorum) > sharesAfter(log.slice(0, j)).size())
+
   /// recoverySharesBelowQuorumSeatNobody: no entry the operator made is accepted through a recovery share.
   val recoverySharesBelowQuorumSeatNobody = claimed implies log.indices().forall(i => breach(i) implies
     passing(i).forall(a => match a { | ByRecovery(_) => false | _ => true }))
@@ -926,15 +1099,15 @@ module keyLog {
   }
 
   /// belowQuorumApprovesOnlyOwnChanges: an entry of an accepted log that was logged while fewer admins than m, but at
-  /// least one, had an active passkey is an own entry of the admin who approved it: a rotation or renewal of their
-  /// seat, or the removal of an own passkey. An own entry is for an admin whose own passkey is active, so it seats
-  /// nobody new, and below m the number of admins never grows back to m. Seating, removing and changing m wait for
-  /// recovery, which opens only once every seat has lapsed and seats one admin (`quorumCanBeRestored`). An own entry
+  /// least one, had an active passkey is an own entry of the admin who approved it, or a recovery. An own entry is a
+  /// rotation or renewal of their seat, or the removal of an own passkey, for an admin whose own passkey is active, so
+  /// it seats nobody new. Seating, removing and changing m wait for recovery (`quorumCanBeRestored`). An own entry
   /// renews, so the remaining admins keep their seats for as long as they renew them, and an insider's seat for as
-  /// long as the operator renews it (`operatorRenewsNoSeat`). With `RecoveryBelowQuorum` a recovery below m breaks it,
-  /// by that rule.
+  /// long as the operator renews it (`operatorRenewsNoSeat`). A recovery is admitted too: below m it passes only with
+  /// `RecoveryBelowQuorum`, which opens it there by its rule.
   val belowQuorumApprovesOnlyOwnChanges = accepted implies log.indices().forall(i =>
-    loggedBelowQuorum(log, i) implies (ownRenewal(log.slice(0, i), log[i]) or ownRemoval(log.slice(0, i), log[i])))
+    loggedBelowQuorum(log, i) implies
+      (ownRenewal(log.slice(0, i), log[i]) or ownRemoval(log.slice(0, i), log[i]) or isRecovery(log[i])))
 
   /// nothingIsLoggedTwice: no two entries of an accepted log carry the same signed content.
   val nothingIsLoggedTwice = accepted implies log.indices().forall(i => 0.to(i - 1).forall(j => material(log[j]) != material(log[i])))
@@ -1001,6 +1174,8 @@ module keyLog {
   val forkDetected = view.length() > 0 and log.length() > 0 and valid(log) and not(accepted)
   /// An accepted log changes m.
   val thresholdChanged = accepted and log.indices().exists(i => log[i].kind == Threshold)
+  /// An accepted log holds a replacement of the recovery shares by the honest admins.
+  val sharesReplaced = accepted and log.indices().exists(i => inList(honestLog, log[i]) and log[i].kind == Shares)
   /// An accepted log seats an admin through `Quorum` recovery shares after every admin key was gone.
   val recoveredByShares = accepted and log.indices().exists(i =>
     i > 0 and log[i].kind == Seat and (match log[i].ev { | ByRecovery(_) => true | _ => false }) and
@@ -1052,6 +1227,7 @@ module keyLog {
     ("operatorSeatsNoAdmin", operatorSeatsNoAdmin),
     ("operatorRemovesNoAdmin", operatorRemovesNoAdmin),
     ("operatorChangesNoThreshold", operatorChangesNoThreshold),
+    ("operatorChangesNoShares", operatorChangesNoShares),
     ("recoverySharesBelowQuorumSeatNobody", recoverySharesBelowQuorumSeatNobody),
     ("replacedPasskeyApprovesNothing", replacedPasskeyApprovesNothing),
     ("quorumCountsAdmins", quorumCountsAdmins),
@@ -1098,7 +1274,8 @@ module logV200 {
                 Witness = false, Colluders = 1, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// The fix with recovery keys: self-approval for the first entry only, which names the recovery keys; a later
@@ -1110,7 +1287,8 @@ module logDesignRecovery {
                 Witness = false, Colluders = 1, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, a recovery key seats a new admin.
   observation recoveryAfterAllAdminsLost = not(nobodySeatedIntoEmptyLog)
@@ -1124,7 +1302,8 @@ module logDesignGenesisOnly {
                 Witness = false, Colluders = 1, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// Once every admin key is gone, nobody is ever seated again.
   invariant noRecoveryAfterAllAdminsLost = nobodySeatedIntoEmptyLog
@@ -1145,7 +1324,8 @@ module logDesignNoAtCheck {
                 Witness = false, Colluders = 1, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// 2.0.0 with a pinned head added: what still breaks without the other fixes.
@@ -1156,7 +1336,8 @@ module logV200Pinned {
                 Witness = false, Colluders = 1, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// 2.0.0 with a pinned head and signed `passkey_revoked`: the bootstrap still reopens once no admin key is active.
@@ -1168,7 +1349,8 @@ module logV200PinnedSignedRemovals {
                 Witness = false, Colluders = 1, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 // --- the combined design ------------------------------------------------------------------------------------------
@@ -1181,7 +1363,8 @@ module logCombinedMinimal {
                 Witness = false, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1197,7 +1380,8 @@ module logCombinedQuorum {
                 Witness = false, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1219,7 +1403,8 @@ module logCombinedQuorumK1 {
                 Witness = false, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1241,7 +1426,8 @@ module logCombinedQuorumK1NoAtCheck {
                 Witness = false, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1263,7 +1449,8 @@ module logCombinedQuorumGenesisOnly {
                 Witness = false, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1285,7 +1472,8 @@ module logCombinedWitness {
                 Witness = true, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1301,7 +1489,8 @@ module logCombinedWitnessNoPinning {
                 Witness = true, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1317,7 +1506,8 @@ module logCombinedFull {
                 Witness = true, Colluders = 2, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1339,7 +1529,8 @@ module logCombinedFullNoWitness {
                 Witness = false, Colluders = 2, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1361,7 +1552,8 @@ module logCombinedWitnessNoAtCheck {
                 Witness = true, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Negative control: `logCombinedFull` without the check at `at`.
@@ -1372,7 +1564,8 @@ module logCombinedFullNoAtCheck {
                 Witness = true, Colluders = 2, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 // --- every rule against every attacker capability ---------------------------------------------------------------
@@ -1388,7 +1581,8 @@ module logAll {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1447,7 +1641,8 @@ module logAllRecoveryBelowQuorum {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = true).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = true,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1503,7 +1698,8 @@ module logAllRenewalNeedsQuorum {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
@@ -1553,7 +1749,8 @@ module logAllNoWitness {
                 Witness = false, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` without the check at `at`.
@@ -1564,7 +1761,8 @@ module logAllNoAtCheck {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` with unsigned `passkey_revoked` entries, as in 2.0.0.
@@ -1575,7 +1773,8 @@ module logAllUnsignedPkRev {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` with the 2.0.0 bootstrap, self-approval whenever no admin key is active.
@@ -1586,7 +1785,8 @@ module logAllBootstrapWhileEmpty {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` without a pinned head.
@@ -1597,7 +1797,8 @@ module logAllNoPinning {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` with a quorum that counts passkeys, not admins.
@@ -1608,7 +1809,8 @@ module logAllQuorumByPasskey {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = false, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` with one approval for a `passkey_revoked` entry, whoever the passkey belongs to.
@@ -1619,7 +1821,8 @@ module logAllPkRevBySingle {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = false, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` with m = 1.
@@ -1630,7 +1833,8 @@ module logAllQuorum1 {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` with m-of-n for genesis, recovery and m only; one admin seats and removes.
@@ -1641,7 +1845,8 @@ module logAllQuorumSecurityLayerOnly {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` where a passkey no record lists still signs its own `passkey_revoked` entry.
@@ -1652,7 +1857,8 @@ module logAllRemovalByAnyKey {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = false, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = false, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` where only a `jti` is logged once, as in 2.0.0; an instruction can be logged again.
@@ -1663,7 +1869,8 @@ module logAllRelogInstructions {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logAll` where a `revocation` removes only a record that still has the revoked `jti`, as in 2.0.0.
@@ -1674,7 +1881,8 @@ module logAllRevokeByJti {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Beyond the assumption: `logAll` with as many insiders as m.
@@ -1685,7 +1893,8 @@ module logAllTwoInsiders {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1", "A2"), RecoveryColluders = Set("R1"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Beyond the assumption: `logAll` with as many recovery shares in the operator's hands as m.
@@ -1696,7 +1905,8 @@ module logAllTwoShares {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1", "R2"),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// 2.0.0 against the attacker capabilities that need no insider: former, replaced and removed passkeys that sign any
@@ -1708,7 +1918,8 @@ module logV200AllAttacks {
                 Witness = false, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = true,
                 ColludersSignAnything = true, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = true, RemovalByActiveKey = false, LoggedOnce = "Credentials", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = false, LoggedOnce = "Credentials", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 // --- an entry logged again, with a log long enough for it to matter -------------------------------------------------
@@ -1722,7 +1933,8 @@ module logReplayThreshold {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = true, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = true, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// The admins raise m again after lowering it.
   observation theAdminsRaiseTheThresholdAgain = accepted and log.indices().exists(i => log[i].kind == Threshold and log[i].m == 2)
@@ -1736,7 +1948,8 @@ module logReplayThresholdJtiOnly {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = true, ThresholdRaises = true, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = true, ThresholdRaises = true, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// An entry logged again (1 of 2): an admin is revoked and seated again, and the operator logs the revocation a
@@ -1748,7 +1961,8 @@ module logReplayRemoval {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// A revoked admin is seated again.
   observation aRemovedAdminIsSeatedAgain = accepted and log.indices().exists(i => log[i].kind == Revoke and log.indices().exists(j => i < j and log[j].kind == Seat and log[j].sub == log[i].sub and keysOf(log, log[j].sub) != Set()))
@@ -1762,7 +1976,8 @@ module logReplayRemovalJtiOnly {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logReplayRemovalJtiOnly` where a revocation removes only the record that still has the revoked `jti`
@@ -1774,7 +1989,8 @@ module logReplayRemovalByJti {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = false, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// An entry logged again (one admin with a second passkey): the admin removes the second passkey and lists it again,
@@ -1786,7 +2002,8 @@ module logReplayPasskey {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// A removed passkey is listed again.
   observation aRemovedPasskeyIsListedAgain = accepted and log.indices().exists(i => log[i].kind == PkRev and keysOf(log, log[i].sub).contains(log[i].key))
@@ -1800,7 +2017,8 @@ module logReplayPasskeyJtiOnly {
                 Witness = true, Colluders = 2, ShowForks = false,
                 SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "Credentials", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 }
 
 /// Control: `logCombinedMinimal` without pinning, so the verifier holds neither a head nor a witnessed log.
@@ -1811,10 +2029,293 @@ module logCombinedMinimalNoPinning {
                 Witness = false, Colluders = 1, ShowForks = true,
                 SecondPasskeys = false, QuorumByPerson = false, PkRevNeedsQuorum = false, RotatedOutKeys = false,
                 ColludersSignAnything = false, Insiders = Set(), RecoveryColluders = Set(),
-                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false).*
+                Relogging = false, RemovalByActiveKey = false, LoggedOnce = "No", RevokeRemovesHolder = false, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = false,
+                MinQuorum = 1, ShareRotation = false, RecoveryThreshold = false, AnchorChecks = false, FreshPasskeys = false).*
 
   /// After every admin key is gone, `Quorum` recovery shareholders seat a new admin.
   observation recoveryByShareholders = recoveredByShares
   /// A verifier that holds a head rejects a fork the operator serves.
   observation aForkIsDetected = forkDetected
+}
+
+
+/// The decided design (2026-12-15): `logAll` with every rule the decisions took. A renewal needs m approvals
+/// (`RenewalNeedsQuorum`), recovery opens while fewer admins than m remain (`RecoveryBelowQuorum`) under a threshold
+/// of its own (`RecoveryThreshold`), m is never below 2 (`MinQuorum`), m admins replace a lost or leaked recovery
+/// share (`ShareRotation`), the honest parties build on the anchored log (`AnchorChecks`), and no honest entry lists a
+/// passkey again once it is no longer active (`FreshPasskeys`). Two admins, the least the design allows.
+module logDecided {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = true).*
+
+  /// While fewer admins than m remain, m recovery shareholders seat an admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// m-of-n admins change m. Never reached: with two admins m stays 2, since it may be neither below 2 nor above the
+  /// number of admins.
+  observation aThresholdIsChanged = thresholdChanged
+  /// An entry after a change of m is checked against the new m.
+  observation aChangedThresholdApplies = changedThresholdApplies
+  /// m-of-n admins seat an admin.
+  observation aSeatIsApprovedByQuorum = quorumSeat
+  /// An admin adds a second passkey.
+  observation aSecondPasskeyIsAdded = secondPasskeyAdded
+  /// An admin replaces a lost first passkey through their second.
+  observation aLostPasskeyIsReplacedBySecond = lostPasskeyReplacedBySecond
+  /// An admin removes a passkey of their own.
+  observation anAdminRemovesTheirOwnPasskey = ownPasskeyRemoved
+  /// An admin's credential is renewed, by m admins.
+  observation anAdminCredentialIsRenewed = credentialRenewed
+  /// The operator changes the passkeys of an insider without renewing the seat.
+  observation theOperatorChangesAnInsidersPasskeys = insiderKeysChanged
+  /// The operator ends up with the only passkey of an insider's seat.
+  observation anInsiderIsLockedOut = insiderLockedOut
+  /// The key log stalls because the operator holds a seat: the replay counts m admins, but an admin who cannot act
+  /// has a seat that lists the operator's passkey.
+  observation theKeyLogStalls = stalled and lockedOut.exists(p => keysOf(viewLog, p).exists(k => k.who == Operator))
+  /// The honest admins remove an insider whose passkeys the operator changed.
+  observation anInsiderIsRemovedByTheQuorum = insiderRemovedByQuorum
+  /// The honest admins remove an insider the operator locked out. Never reached with two admins: the others are fewer than m.
+  observation aLockedOutInsiderIsRemoved = lockedOutInsiderRemoved
+  /// Fewer admins than m remain.
+  observation fewerAdminsThanTheQuorumRemain = adminsBelowQuorum
+  /// An entry is logged while fewer admins than m remain: an own change of passkeys that keeps `exp`, or a recovery.
+  observation anEntryIsLoggedBelowQuorum = entryLoggedBelowQuorum
+  /// The operator renews a locked-out insider's seat with its own passkey alone. Never reached: a renewal needs m.
+  observation theOperatorRenewsALockedOutSeat = lockedOutSeatRenewed
+  /// The locked-out seat lapses and the recovery shareholders seat an admin.
+  observation recoveryFollowsALockout = recoveredAfterLockout
+  /// A recovery leaves fewer admins than m: it seats one admin.
+  observation aRecoveryLeavesTheLogBelowQuorum = belowQuorumAfterRecovery
+  /// m admins are active again after a recovery.
+  observation theQuorumIsRestoredAfterARecovery = quorumRestoredAfterRecovery
+  /// The premise of `quorumCanBeRestored`.
+  observation theHonestLogFallsBelowTheQuorum = honestBelowQuorum
+  /// The premise of `operatorRenewsNoSeat`.
+  observation anOperatorCredentialIsAcceptedAboveTheCompromise = operatorCredentialAccepted
+  /// m admins replace a lost or leaked recovery share.
+  observation aRecoveryShareIsReplaced = sharesReplaced
+}
+
+/// The decided design with three admins, m = 2: the other two remove a locked-out insider.
+module logDecidedThreeAdmins {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2", "A3"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = true).*
+
+  /// While fewer admins than m remain, m recovery shareholders seat an admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// m-of-n admins change m. Here the admins raise m to 3.
+  observation aThresholdIsChanged = thresholdChanged
+  /// An entry after a change of m is checked against the new m.
+  observation aChangedThresholdApplies = changedThresholdApplies
+  /// m-of-n admins seat an admin.
+  observation aSeatIsApprovedByQuorum = quorumSeat
+  /// An admin adds a second passkey.
+  observation aSecondPasskeyIsAdded = secondPasskeyAdded
+  /// An admin replaces a lost first passkey through their second.
+  observation aLostPasskeyIsReplacedBySecond = lostPasskeyReplacedBySecond
+  /// An admin removes a passkey of their own.
+  observation anAdminRemovesTheirOwnPasskey = ownPasskeyRemoved
+  /// An admin's credential is renewed, by m admins.
+  observation anAdminCredentialIsRenewed = credentialRenewed
+  /// The operator changes the passkeys of an insider without renewing the seat.
+  observation theOperatorChangesAnInsidersPasskeys = insiderKeysChanged
+  /// The operator ends up with the only passkey of an insider's seat.
+  observation anInsiderIsLockedOut = insiderLockedOut
+  /// The key log stalls because the operator holds a seat: the replay counts m admins, but an admin who cannot act
+  /// has a seat that lists the operator's passkey.
+  observation theKeyLogStalls = stalled and lockedOut.exists(p => keysOf(viewLog, p).exists(k => k.who == Operator))
+  /// The honest admins remove an insider whose passkeys the operator changed.
+  observation anInsiderIsRemovedByTheQuorum = insiderRemovedByQuorum
+  /// The honest admins remove an insider the operator locked out. With three admins the other two are m.
+  observation aLockedOutInsiderIsRemoved = lockedOutInsiderRemoved
+  /// Fewer admins than m remain.
+  observation fewerAdminsThanTheQuorumRemain = adminsBelowQuorum
+  /// An entry is logged while fewer admins than m remain: an own change of passkeys that keeps `exp`, or a recovery.
+  observation anEntryIsLoggedBelowQuorum = entryLoggedBelowQuorum
+  /// The operator renews a locked-out insider's seat with its own passkey alone. Never reached: a renewal needs m.
+  observation theOperatorRenewsALockedOutSeat = lockedOutSeatRenewed
+  /// The locked-out seat lapses and the recovery shareholders seat an admin.
+  observation recoveryFollowsALockout = recoveredAfterLockout
+  /// A recovery leaves fewer admins than m: it seats one admin.
+  observation aRecoveryLeavesTheLogBelowQuorum = belowQuorumAfterRecovery
+  /// m admins are active again after a recovery.
+  observation theQuorumIsRestoredAfterARecovery = quorumRestoredAfterRecovery
+  /// The premise of `quorumCanBeRestored`.
+  observation theHonestLogFallsBelowTheQuorum = honestBelowQuorum
+  /// The premise of `operatorRenewsNoSeat`.
+  observation anOperatorCredentialIsAcceptedAboveTheCompromise = operatorCredentialAccepted
+  /// m admins replace a lost or leaked recovery share.
+  observation aRecoveryShareIsReplaced = sharesReplaced
+  /// After m is raised above the number of recovery shares, the shareholders still seat an admin.
+  observation aRecoveryFollowsARaiseAboveTheShares = recoveredAboveTheShares
+}
+
+/// Control: `logDecided` where an admin's own entry renews their seat.
+module logDecidedNoRenewalQuorum {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = false, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = true).*
+}
+
+/// Control: `logDecided` where recovery opens only once no admin passkey is active.
+module logDecidedRecoveryWhileEmpty {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = false,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = true).*
+}
+
+/// Control: `logDecided` where the admins may lower m to 1.
+module logDecidedNoQuorumFloor {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 1, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = true).*
+}
+
+/// Control: `logDecided` where the first entry's recovery shares stay in force for good.
+module logDecidedFixedShares {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = false, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = true).*
+}
+
+/// Control: `logDecided` where the honest parties build on their own record and anchor an entry that fails on the
+/// anchored log.
+module logDecidedUncheckedAnchoring {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = false, FreshPasskeys = true).*
+}
+
+/// Control: `logDecided` where a quorum counts passkeys, not admins.
+module logDecidedQuorumByPasskey {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = false, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = true).*
+}
+
+/// Control: `logDecidedThreeAdmins` where recovery needs the m in force, not a threshold of its own.
+module logDecidedThreeAdminsSharedThreshold {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2", "A3"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = false, AnchorChecks = true, FreshPasskeys = true).*
+}
+
+/// The decided design with four trust anchor admins and m = 2: the bounds and observations of
+/// `logDecidedThreeAdmins`.
+module logDecidedFourAdmins {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2", "A3", "A4"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = true).*
+
+  /// While fewer admins than m remain, m recovery shareholders seat an admin.
+  observation recoveryByShareholders = recoveredByShares
+  /// m-of-n admins change m. Here the admins raise m to 3 or 4.
+  observation aThresholdIsChanged = thresholdChanged
+  /// An entry after a change of m is checked against the new m.
+  observation aChangedThresholdApplies = changedThresholdApplies
+  /// m-of-n admins seat an admin.
+  observation aSeatIsApprovedByQuorum = quorumSeat
+  /// An admin adds a second passkey.
+  observation aSecondPasskeyIsAdded = secondPasskeyAdded
+  /// An admin replaces a lost first passkey through their second.
+  observation aLostPasskeyIsReplacedBySecond = lostPasskeyReplacedBySecond
+  /// An admin removes a passkey of their own.
+  observation anAdminRemovesTheirOwnPasskey = ownPasskeyRemoved
+  /// An admin's credential is renewed, by m admins.
+  observation anAdminCredentialIsRenewed = credentialRenewed
+  /// The operator changes the passkeys of an insider without renewing the seat.
+  observation theOperatorChangesAnInsidersPasskeys = insiderKeysChanged
+  /// The operator ends up with the only passkey of an insider's seat.
+  observation anInsiderIsLockedOut = insiderLockedOut
+  /// The key log stalls because the operator holds a seat: the replay counts m admins, but an admin who cannot act
+  /// has a seat that lists the operator's passkey.
+  observation theKeyLogStalls = stalled and lockedOut.exists(p => keysOf(viewLog, p).exists(k => k.who == Operator))
+  /// The honest admins remove an insider whose passkeys the operator changed.
+  observation anInsiderIsRemovedByTheQuorum = insiderRemovedByQuorum
+  /// The honest admins remove an insider the operator locked out. With four admins the other three approve.
+  observation aLockedOutInsiderIsRemoved = lockedOutInsiderRemoved
+  /// Fewer admins than m remain.
+  observation fewerAdminsThanTheQuorumRemain = adminsBelowQuorum
+  /// An entry is logged while fewer admins than m remain: an own change of passkeys that keeps `exp`, or a recovery.
+  observation anEntryIsLoggedBelowQuorum = entryLoggedBelowQuorum
+  /// The operator renews a locked-out insider's seat with its own passkey alone. Never reached: a renewal needs m.
+  observation theOperatorRenewsALockedOutSeat = lockedOutSeatRenewed
+  /// The locked-out seat lapses and the recovery shareholders seat an admin.
+  observation recoveryFollowsALockout = recoveredAfterLockout
+  /// A recovery leaves fewer admins than m: it seats one admin.
+  observation aRecoveryLeavesTheLogBelowQuorum = belowQuorumAfterRecovery
+  /// m admins are active again after a recovery.
+  observation theQuorumIsRestoredAfterARecovery = quorumRestoredAfterRecovery
+  /// The premise of `quorumCanBeRestored`.
+  observation theHonestLogFallsBelowTheQuorum = honestBelowQuorum
+  /// The premise of `operatorRenewsNoSeat`.
+  observation anOperatorCredentialIsAcceptedAboveTheCompromise = operatorCredentialAccepted
+  /// m admins replace a lost or leaked recovery share.
+  observation aRecoveryShareIsReplaced = sharesReplaced
+  /// After m is raised above the number of recovery shares, the shareholders still seat an admin.
+  observation aRecoveryFollowsARaiseAboveTheShares = recoveredAboveTheShares
+}
+
+/// Control: `logDecided` where the honest parties list a person's passkey again after it was removed or lapsed.
+module logDecidedRelistsPasskeys {
+  import keyLog(Bootstrap = "Recovery", SignedPkRevoked = true, CheckAtLogTime = true, Pinning = true,
+                MaxTime = 2, Validity = 1, MaxLog = 3, MaxOperatorMoves = 2,
+                TrustAnchorPeople = Set("A1", "A2"), RecoveryHolders = Set("R1", "R2"), MultiSig = true, Quorum = 2, QuorumAdminChanges = true,
+                Witness = true, Colluders = 2, ShowForks = false,
+                SecondPasskeys = true, QuorumByPerson = true, PkRevNeedsQuorum = true, RotatedOutKeys = true,
+                ColludersSignAnything = true, Insiders = Set("A1"), RecoveryColluders = Set("R1"),
+                Relogging = true, RemovalByActiveKey = true, LoggedOnce = "All", RevokeRemovesHolder = true, ThresholdRaises = false, RenewalNeedsQuorum = true, RecoveryBelowQuorum = true,
+                MinQuorum = 2, ShareRotation = true, RecoveryThreshold = true, AnchorChecks = true, FreshPasskeys = false).*
 }

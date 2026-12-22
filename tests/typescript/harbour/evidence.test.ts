@@ -27,7 +27,13 @@ import {
 } from "../../../src/typescript/harbour/evidence.js";
 import { generateP256Keypair, p256PublicKeyToJwk } from "../../../src/typescript/harbour/keys.js";
 import { buildBatch } from "../../../src/typescript/harbour/merkle.js";
-import { appendCredential, softPasskey, trustAnchorMemberCredential, type SoftPasskey } from "./evidence-builders.js";
+import {
+  appendCredential,
+  signTrustAnchorJwt,
+  softPasskey,
+  trustAnchorMemberCredential,
+  type SoftPasskey,
+} from "./evidence-builders.js";
 
 const EVIDENCE_DIR = resolve(__dirname, "../../fixtures/evidence");
 type Vectors = {
@@ -400,6 +406,56 @@ describe("batch approval in TypeScript", async () => {
     });
     const result = await verifyEvidenceChain(forged, options);
     expect(result).toMatchObject({ ok: false, reason: "approver-key-not-found", depth: 0 });
+  });
+
+  // §4.1: only a root vct about the trust anchor itself passes with `evidence: []`.
+  const aboutTrustAnchor = (vct: string) => ({
+    iss: ta,
+    sub: ta,
+    iat: VECTORS.now - DAY,
+    exp: VECTORS.now + 700 * DAY,
+    jti: "urn:uuid:00000000-0000-4000-8000-000000000007",
+    vct,
+    name: "Trust Anchor",
+  });
+  const PROGRAMME_VCT = "simpulseid:AscsBaseMembershipCredential";
+
+  it("accepts the trust anchor's own organisation credential as the root", async () => {
+    const root = await signTrustAnchorJwt({ ...aboutTrustAnchor("haven:OrganisationCredential"), evidence: [] }, taDoc.assertionMethod[0]);
+    expect(await verifyEvidenceChain(root, options)).toEqual({ ok: true, approvers: [] });
+  });
+
+  it("refuses a programme membership of the trust anchor without evidence", async () => {
+    const unapproved = await signTrustAnchorJwt({ ...aboutTrustAnchor(PROGRAMME_VCT), evidence: [] }, taDoc.assertionMethod[0]);
+    expect(await verifyEvidenceChain(unapproved, options)).toMatchObject({ ok: false, reason: "evidence-count", depth: 0 });
+  });
+
+  it("accepts a programme membership of the trust anchor approved by a trust anchor admin", async () => {
+    const payload = aboutTrustAnchor(PROGRAMME_VCT);
+    const evidence = buildWebAuthnEvidence(passkey.assert(payloadDigest(payload), rpId, origins[0]), { approver });
+    const approved = await signTrustAnchorJwt({ ...payload, evidence: [evidence] }, taDoc.assertionMethod[0]);
+    expect(await verifyEvidenceChain(approved, options)).toEqual({
+      ok: true,
+      approvers: [{ sub: approver.sub, memberOf: ta, via: "trust-anchor" }],
+    });
+  });
+
+  it("takes the root vcts as an option", async () => {
+    const kid = taDoc.assertionMethod[0];
+    const own = await signTrustAnchorJwt({ ...aboutTrustAnchor("haven:OrganisationCredential"), evidence: [] }, kid);
+    const programme = await signTrustAnchorJwt({ ...aboutTrustAnchor(PROGRAMME_VCT), evidence: [] }, kid);
+    const onlyProgramme = { ...options, rootVcts: [PROGRAMME_VCT] };
+    expect(await verifyEvidenceChain(programme, onlyProgramme)).toEqual({ ok: true, approvers: [] });
+    expect(await verifyEvidenceChain(own, onlyProgramme)).toMatchObject({ ok: false, reason: "evidence-count", depth: 0 });
+  });
+
+  it("never takes a member vct as the root", async () => {
+    const member = await signTrustAnchorJwt(
+      { ...aboutTrustAnchor("haven:MemberCredential"), evidence: [] },
+      taDoc.assertionMethod[0],
+    );
+    const withMember = { ...options, rootVcts: ["haven:MemberCredential"] };
+    expect(await verifyEvidenceChain(member, withMember)).toMatchObject({ ok: false, reason: "evidence-count", depth: 0 });
   });
 });
 

@@ -25,10 +25,14 @@ const set = (v: Tla): Tla[] => {
   if (typeof v === "object" && "set" in v) return v.set;
   throw new Error(`not a set: ${JSON.stringify(v)}`);
 };
-/** A passkey of the key log model: the person's first, its replacement or their second; `X` is the operator's. */
+/**
+ * A passkey of the key log model: the person's first (gen 0), its replacement (1, A1'), their second (2, A1+), or a
+ * new one after those (3 on, `freshGen` in keylog.qnt: A1'', A1''' and so on); `X` is the operator's.
+ */
 const passkey = (v: Tla): string => {
   const { who, gen } = rec(v);
-  return who === "X" ? "X" : `${who}${["", "'", "+"][gen as number]}`;
+  const n = gen as number;
+  return who === "X" ? "X" : `${who}${n === 2 ? "+" : "'".repeat(n >= 3 ? n - 1 : n)}`;
 };
 const passkeys = (v: Tla): string => set(v).map(passkey).sort().join(", ") || "none";
 
@@ -189,8 +193,8 @@ export function verdict(kind: Kind, verdicts: Record<string, boolean>, name: str
  * A property's meaning in plain words: its `///` comment in the model without the name or label it starts with,
  * only its first sentence when `short`. Pipes are escaped for a table cell.
  */
-export function statement(spec: string, name: string, short = false): string {
-  const doc = (docOf(spec, name) ?? name).replace(/\s+/g, " ").replace(new RegExp(`^${name}(, a limit of the design)?: `), "").replace(/^Residual[^:]*: /, "");
+export function statement(spec: string, name: string, short = false, main?: string): string {
+  const doc = (docOf(spec, name, main) ?? name).replace(/\s+/g, " ").replace(new RegExp(`^${name}(, a limit of the design)?: `), "").replace(/^Residual[^:]*: /, "");
   const text = short ? doc.replace(/(?<=\.)\s.*$/, "") : doc;
   return (text.charAt(0).toUpperCase() + text.slice(1)).replaceAll("|", "\\|");
 }

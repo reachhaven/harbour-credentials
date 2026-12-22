@@ -30,9 +30,9 @@ const moduleText = (spec: string, main: string) => {
 /** A model file with its shared module and module `main` only. */
 export const alone = (spec: string, main: string): string => `${shared(spec)}\n${moduleText(spec, main)}\n}\n`;
 
-/** The modules of a model file that import its shared module, in file order. */
+/** Every module of a model file after its shared module, which comes first (see `shared`), in file order. */
 export const modulesOf = (spec: string): string[] =>
-  [...text(spec).matchAll(/^module (\w+) \{\n\s*import /gm)].map((m) => m[1]);
+  [...text(spec).matchAll(/^module (\w+) \{/gm)].map((m) => m[1]).slice(1);
 
 /** The observations a module declares: those of the shared module and its own. */
 export const observationsOf = (spec: string, main: string): string[] =>
@@ -54,9 +54,13 @@ export const namesOf = (spec: string) =>
 /** The actions the shared module declares. */
 export const actionsOf = (spec: string): string[] => [...shared(spec).matchAll(/^\s*action (\w+)/gm)].map((m) => m[1]);
 
-/** The `///` comment above the definition of `name`, as one line. */
-export const docOf = (spec: string, name: string): string | undefined => {
-  const found = new RegExp(`((?:^[ \\t]*///.*\\n)+)[ \\t]*(?:pure )?(?:invariant|observation|val|def|action) ${name}\\b`, "m").exec(text(spec));
+/**
+ * The `///` comment above the definition of `name`, as one line: the one in module `main` when it defines `name`, as
+ * modules give their own observations their own comment, else the first in the file.
+ */
+export const docOf = (spec: string, name: string, main?: string): string | undefined => {
+  const definition = new RegExp(`((?:^[ \\t]*///.*\\n)+)[ \\t]*(?:pure )?(?:invariant|observation|val|def|action) ${name}\\b`, "m");
+  const found = (main === undefined ? null : definition.exec(`${moduleText(spec, main)}\n`)) ?? definition.exec(text(spec));
   return found?.[1].split("\n").map((line) => line.replace(/^\s*\/\/\/ ?/, "").trim()).filter(Boolean).join(" ");
 };
 
