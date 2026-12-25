@@ -242,7 +242,7 @@ def _remove_field(data: dict, *keys: str | int) -> dict:
     return data
 
 
-def _set_field(data: dict, value, *keys: str) -> dict:
+def _set_field(data: dict, value, *keys: str | int) -> dict:
     """Return a copy with a nested field set to a new value."""
     data = copy.deepcopy(data)
     target = data
@@ -525,6 +525,13 @@ _WRONG_TYPE_CASES = [
         ),
         "MaxCountConstraintComponent",
         "LegalPerson-labelLevel-wrong-type",
+    ),
+    # harbour:Evidence is abstract, so an instance needs the type of a subclass
+    (
+        "legal-person-credential.json",
+        lambda d: _set_field(d, "harbour:Evidence", "evidence", 0, "type"),
+        "QualifiedMinCountConstraintComponent",
+        "LegalPersonCredential-evidence-abstract-type",
     ),
 ]
 

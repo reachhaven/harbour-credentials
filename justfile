@@ -176,8 +176,7 @@ validate-shacl path="":
     # evidence VPs are fragments, not standalone credentials, so the run fails). The
     # default no-path run globs the example files for the same reason.
     # Env: HARBOUR_VALIDATE_ALLOW_ONLINE=0 -> --offline (no did:web/http(s) fallback);
-    #      HARBOUR_VALIDATE_ENFORCE_REQUIRED_ONTOLOGIES overrides the required-ontology
-    #      gate (default 1 for the full example set, 0 when a path is given).
+    #      HARBOUR_VALIDATE_ENFORCE_REQUIRED_ONTOLOGIES=0 -> skip the required-ontology gate.
     #
     # Every document is validated PER RESOURCE (`--per-resource`): each file in its
     # own data graph against the shared, closed shapes, never merged with the others.
@@ -191,7 +190,7 @@ validate-shacl path="":
     # document borrow a required property from a different file and pass.
     echo "Running SHACL data conformance check on examples (per-resource)..."
     allow_online="${HARBOUR_VALIDATE_ALLOW_ONLINE:-1}"
-    enforce="${HARBOUR_VALIDATE_ENFORCE_REQUIRED_ONTOLOGIES:-}"
+    enforce="${HARBOUR_VALIDATE_ENFORCE_REQUIRED_ONTOLOGIES:-1}"
     target_path="{{path}}"
     allow_online_flag=""
     if [ "$allow_online" = "0" ]; then allow_online_flag="--offline"; fi
@@ -216,10 +215,12 @@ validate-shacl path="":
             echo "ERROR: Validation path not found: $target_path" >&2
             exit 1
         fi
-        : "${enforce:=0}"
+        # omb loads a shapes file only when the run names a term from its namespace. An
+        # object whose type follows from rdfs:range alone would go unchecked, so this
+        # example, which uses every namespace, is validated along with the path.
+        targets+=(examples/gaiax/legal-person-credential.json)
     else
         targets=(examples/*.json examples/gaiax/*.json examples/did-ethr/*.json)
-        : "${enforce:=1}"
     fi
 
     run_output=$(mktemp)
@@ -235,7 +236,7 @@ validate-shacl path="":
     if [ "$status" -ne 0 ]; then exit "$status"; fi
 
     # A stale or half-resolved catalog otherwise "passes" by validating against
-    # nothing: the full example set has to pull in the gx layer and the cs/cred imports.
+    # nothing: every run has to pull in the gx layer and the cs/cred imports.
     if [ "$enforce" = "1" ]; then
         for required in \
             "imports/cs/cs.owl.ttl" \

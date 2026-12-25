@@ -516,7 +516,7 @@ requires-dist = [
     { name = "base58", specifier = ">=2.1.0" },
     { name = "cryptography", specifier = ">=44.0.0" },
     { name = "joserfc", specifier = ">=1.0.0" },
-    { name = "linkml", marker = "extra == 'dev'", git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml&rev=envited-x%2F2026.12.16.3" },
+    { name = "linkml", marker = "extra == 'dev'", git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml&rev=envited-x%2F2026.12.23.2" },
     { name = "mkdocs", marker = "extra == 'docs'", specifier = ">=1.6.0" },
     { name = "mkdocs-material", marker = "extra == 'docs'", specifier = ">=9.5.0" },
     { name = "mkdocstrings", extras = ["python"], marker = "extra == 'docs'", specifier = ">=0.24.0" },
@@ -736,8 +736,8 @@ wheels = [
 
 [[package]]
 name = "linkml"
-version = "1.12.1.post156.dev0+24b0792cd"
-source = { git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml&rev=envited-x%2F2026.12.16.3#24b0792cd55c9531622062382bdffdcb325c6a3b" }
+version = "1.12.1.post256.dev0+1c0d7c824"
+source = { git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml&rev=envited-x%2F2026.12.23.2#1c0d7c82490b17f5656185ccd5e2d10fbccf6894" }
 dependencies = [
     { name = "click" },
     { name = "graphviz" },
@@ -764,8 +764,8 @@ dependencies = [
 
 [[package]]
 name = "linkml-runtime"
-version = "1.12.1.post156.dev0+24b0792cd"
-source = { git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml_runtime&rev=envited-x%2F2026.12.16.3#24b0792cd55c9531622062382bdffdcb325c6a3b" }
+version = "1.12.1.post256.dev0+1c0d7c824"
+source = { git = "https://github.com/ASCS-eV/linkml.git?subdirectory=packages%2Flinkml_runtime&rev=envited-x%2F2026.12.23.2#1c0d7c82490b17f5656185ccd5e2d10fbccf6894" }
 dependencies = [
     { name = "click" },
     { name = "curies" },

@@ -43,14 +43,15 @@ dev = [
     "rdflib>=7.6.0",
     # LinkML compiler, ASCS-eV fork, pinned to a release tag of the fork's
     # envited-x pipeline. linkml-runtime resolves to the same commit through the
-    # fork's uv workspace source (packages/linkml_runtime). The tag can be newer
-    # than the compiler that `ontology-management-base` locks. Harbour's gx SHACL
-    # re-emits the Gaia-X shapes with this compiler, and `just validate-shacl`
-    # loads them together with the gx shapes that OMB's compiler built into the
-    # omb wheel, so every example must satisfy both. That run, not a shared
-    # commit, shows that the two compilers agree. After each tag bump, run
+    # fork's uv workspace source (packages/linkml_runtime). pip ignores that source
+    # and takes linkml-runtime from PyPI, which lacks modules that the generators
+    # import, so install this extra with uv. The tag can be newer than the compiler
+    # that `ontology-management-base` locks. `just validate-shacl`
+    # loads harbour's artifacts, built by this compiler, together with the Gaia-X
+    # ones that OMB's compiler built into the omb wheel. That run, not a shared
+    # commit, shows that they fit together. After each tag bump, run
     # `just generate`, `just validate-shacl`, and `just story`.
-    "linkml @ git+https://github.com/ASCS-eV/linkml.git@envited-x/2026.12.16.3#subdirectory=packages/linkml",
+    "linkml @ git+https://github.com/ASCS-eV/linkml.git@envited-x/2026.12.23.2#subdirectory=packages/linkml",
     # pySHACL, ASCS-eV fork, the validator that omb runs. The tag reports 0.40.2,
     # so it satisfies the `pyshacl<0.41` cap that omb sets on purpose.
     "pyshacl @ git+https://github.com/ASCS-eV/pyshacl.git@envited-x/2026.12.15",
