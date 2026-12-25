@@ -52,15 +52,18 @@ setup-submodules:
     set -euo pipefail
     # Direct submodules of this repo (no nesting):
     #   - service-characteristics  : Gaia-X LinkML schema source imported by
-    #     `just generate` via linkml/importmap.json; pinned to the commit OMB's gx
-    #     artifacts were generated from — deliberately NOT shallow. `just
-    #     check-gx-pin` asserts that pin against the installed omb wheel.
+    #     `just generate` via linkml/importmap.json; pinned to the Gaia-X release
+    #     tag OMB's gx artifacts were generated from — deliberately NOT shallow.
+    #     `just check-gx-pin` asserts that pin against the installed omb wheel.
     #   - w3id.org                 : W3ID context redirects.
     # ontology-management-base (the `omb` package) is installed from PyPI, and the
     # LinkML compiler fork is a git dependency in the [dev] extra of pyproject.toml,
     # so neither requires a submodule or recursive clone.
     echo "Setting up submodules (flat, non-recursive)..."
     if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+        # sync first: `update --init` keeps the remote URL of an existing clone, so a
+        # URL change in .gitmodules would not reach it.
+        git submodule sync -- {{SVC_SUBMODULE_DIR}} submodules/w3id.org
         git submodule update --init {{SVC_SUBMODULE_DIR}} submodules/w3id.org
     fi
     if [ -f "{{SVC_SUBMODULE_DIR}}/linkml/gaia-x.yaml" ]; then
@@ -71,7 +74,7 @@ setup-submodules:
         exit 1
     fi
 
-# Assert the service-characteristics pin matches the gx artifacts in the omb wheel.
+# Assert the service-characteristics pin is the Gaia-X release tag the omb wheel was built from.
 check-gx-pin:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -87,7 +90,20 @@ check-gx-pin:
     # the commit the local submodule working tree is actually on. A repin that was
     # checked out but never `git add`ed leaves the repository still pinned to the old
     # Gaia-X — exactly the drift this guard exists to catch.
-    expected=$({{run}} python -c "import omb, pathlib; print((pathlib.Path(omb.__file__).parent / 'data/artifacts/gx/UPSTREAM_COMMIT').read_text().strip())")
+    #
+    # The pin must also be a Gaia-X release, not a commit between releases. omb records
+    # `git describe --tags --always --dirty` of its checkout in UPSTREAM_REF, which is a
+    # bare vX.Y.Z only when that commit carries the release tag and the tree was clean.
+    # The remote in .gitmodules must publish that tag on that commit, so the pin can be
+    # read and checked out by its tag.
+    gx_file() { {{run}} python -c "import omb, pathlib, sys; print((pathlib.Path(omb.__file__).parent / 'data/artifacts/gx' / sys.argv[1]).read_text().strip())" "$1"; }
+    expected=$(gx_file UPSTREAM_COMMIT)
+    gx_ref=$(gx_file UPSTREAM_REF)
+    omb_version=$({{run}} python -c "import importlib.metadata as m; print(m.version('ontology-management-base'))")
+    if ! [[ "$gx_ref" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "ERROR: omb ${omb_version} vendors gx built from '${gx_ref}', not from a Gaia-X release tag (vX.Y.Z)." >&2
+        exit 1
+    fi
     gitlink=$(git ls-files -s -- {{SVC_SUBMODULE_DIR}} | awk '$1 == "160000" { print $2 }')
     if [ -z "$gitlink" ]; then
         echo "ERROR: {{SVC_SUBMODULE_DIR}} is not registered as a submodule in this index." >&2
@@ -99,17 +115,27 @@ check-gx-pin:
     fi
     worktree=$(git -C {{SVC_SUBMODULE_DIR}} rev-parse HEAD)
     if [ "$expected" != "$gitlink" ] || [ "$expected" != "$worktree" ]; then
-        omb_version=$({{run}} python -c "import importlib.metadata as m; print(m.version('ontology-management-base'))")
-        gx_ref=$({{run}} python -c "import omb, pathlib; print((pathlib.Path(omb.__file__).parent / 'data/artifacts/gx/UPSTREAM_REF').read_text().strip())")
         echo "ERROR: submodules/service-characteristics is out of step with omb ${omb_version}." >&2
         echo "       omb vendors gx ${gx_ref} generated from ${expected}" >&2
         echo "       recorded gitlink is                      ${gitlink}" >&2
         echo "       submodule working tree HEAD is           ${worktree}" >&2
-        echo "       Fix: git -C {{SVC_SUBMODULE_DIR}} fetch origin ${expected} && \\" >&2
-        echo "            git -C {{SVC_SUBMODULE_DIR}} checkout ${expected} && git add {{SVC_SUBMODULE_DIR}}" >&2
+        echo "       Fix: git submodule sync -- {{SVC_SUBMODULE_DIR}} && \\" >&2
+        echo "            git -C {{SVC_SUBMODULE_DIR}} fetch origin tag ${gx_ref} && \\" >&2
+        echo "            git -C {{SVC_SUBMODULE_DIR}} checkout ${gx_ref} && git add {{SVC_SUBMODULE_DIR}}" >&2
         exit 1
     fi
-    echo "OK: service-characteristics matches the gx artifacts vendored by omb ($expected)"
+    url=$(git config -f .gitmodules "submodule.{{SVC_SUBMODULE_DIR}}.url")
+    # An annotated tag lists the tag object and then its commit as `<tag>^{}` (a ref
+    # name cannot contain `^`). The repository is public, so a wrong URL must fail
+    # rather than wait on a credential prompt.
+    tagged=$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git ls-remote "$url" "refs/tags/${gx_ref}" "refs/tags/${gx_ref}^{}" \
+        | awk 'index($2, "^{}") { peeled = $1; next } { plain = $1 } END { print (peeled != "" ? peeled : plain) }')
+    if [ "$tagged" != "$expected" ]; then
+        echo "ERROR: ${url} does not publish tag ${gx_ref} on ${expected} (got '${tagged}')." >&2
+        echo "       Point .gitmodules at the upstream Gaia-X repository, which carries the release tags." >&2
+        exit 1
+    fi
+    echo "OK: service-characteristics is Gaia-X ${gx_ref} (${expected}), the release omb ${omb_version} vendors"
 
 # Bootstrap the TypeScript toolchain only.
 setup-ts:
@@ -150,8 +176,7 @@ validate-shacl path="":
     # evidence VPs are fragments, not standalone credentials, so the run fails). The
     # default no-path run globs the example files for the same reason.
     # Env: HARBOUR_VALIDATE_ALLOW_ONLINE=0 -> --offline (no did:web/http(s) fallback);
-    #      HARBOUR_VALIDATE_ENFORCE_REQUIRED_ONTOLOGIES overrides the required-ontology
-    #      gate (default 1 for the full example set, 0 when a path is given).
+    #      HARBOUR_VALIDATE_ENFORCE_REQUIRED_ONTOLOGIES=0 -> skip the required-ontology gate.
     #
     # Every document is validated PER RESOURCE (`--per-resource`): each file in its
     # own data graph against the shared, closed shapes, never merged with the others.
@@ -165,7 +190,7 @@ validate-shacl path="":
     # document borrow a required property from a different file and pass.
     echo "Running SHACL data conformance check on examples (per-resource)..."
     allow_online="${HARBOUR_VALIDATE_ALLOW_ONLINE:-1}"
-    enforce="${HARBOUR_VALIDATE_ENFORCE_REQUIRED_ONTOLOGIES:-}"
+    enforce="${HARBOUR_VALIDATE_ENFORCE_REQUIRED_ONTOLOGIES:-1}"
     target_path="{{path}}"
     allow_online_flag=""
     if [ "$allow_online" = "0" ]; then allow_online_flag="--offline"; fi
@@ -190,10 +215,12 @@ validate-shacl path="":
             echo "ERROR: Validation path not found: $target_path" >&2
             exit 1
         fi
-        : "${enforce:=0}"
+        # omb loads a shapes file only when the run names a term from its namespace. An
+        # object whose type follows from rdfs:range alone would go unchecked, so this
+        # example, which uses every namespace, is validated along with the path.
+        targets+=(examples/gaiax/legal-person-credential.json)
     else
         targets=(examples/*.json examples/gaiax/*.json examples/did-ethr/*.json)
-        : "${enforce:=1}"
     fi
 
     run_output=$(mktemp)
@@ -209,7 +236,7 @@ validate-shacl path="":
     if [ "$status" -ne 0 ]; then exit "$status"; fi
 
     # A stale or half-resolved catalog otherwise "passes" by validating against
-    # nothing: the full example set has to pull in the gx layer and the cs/cred imports.
+    # nothing: every run has to pull in the gx layer and the cs/cred imports.
     if [ "$enforce" = "1" ]; then
         for required in \
             "imports/cs/cs.owl.ttl" \

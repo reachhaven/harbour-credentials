@@ -10,9 +10,11 @@ Gaia-X domain artifacts live in artifacts/harbour-gx-credential/.
 """
 
 import json
+import re
 from pathlib import Path
 
 import pytest
+from rdflib import RDF, SH, Graph
 
 # tests/python/credentials/test_validation.py -> repository root
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -296,9 +298,69 @@ def test_context_terms_are_unambiguous(context_path):
     )
 
 
+@pytest.mark.parametrize(
+    "context_path, shacl_path",
+    [
+        pytest.param(
+            DOMAIN_CONTEXT_PATH,
+            DOMAIN_SHACL_PATH,
+            marks=_skip_no_domain_artifacts,
+            id="gx",
+        ),
+        pytest.param(
+            HARBOUR_CONTEXT_PATH,
+            HARBOUR_SHACL_PATH,
+            marks=_skip_no_harbour_artifacts,
+            id="core",
+        ),
+    ],
+)
+def test_terms_expand_to_the_constrained_properties(context_path, shacl_path):
+    """In an object of a harbour type, a bare term means the property its shape constrains.
+
+    This checks harbour's own context. A credential lists the W3C context first, which
+    protects ``digestSRI``, so there that bare term keeps the W3C meaning.
+    """
+    context = _load_json(context_path)["@context"]
+    shapes = Graph().parse(shacl_path)
+
+    def expand(document: dict) -> Graph:
+        data = json.dumps({"@context": context, **document})
+        return Graph().parse(data=data, format="json-ld")
+
+    # A class can have another name in the context than in its IRI
+    names = [name for name, entry in context.items() if isinstance(entry, dict)]
+    types = expand({"@graph": [{"@id": f"urn:{n}", "@type": n} for n in names]})
+    names = {cls: s.removeprefix("urn:") for s, cls in types.subject_objects(RDF.type)}
+
+    checked = 0
+    for shape in shapes.subjects(RDF.type, SH.NodeShape):
+        name = names[shape]
+        paths = {shapes.value(p, SH.path) for p in shapes.objects(shape, SH.property)}
+        scoped = context[name].get("@context", {})
+        terms = {re.split("[/#]", path)[-1]: path for path in paths}
+        terms = {t: path for t, path in terms.items() if t in scoped or t in context}
+        data = expand({"@type": name, **dict.fromkeys(terms, "x")})
+        assert set(data.predicates()) - {RDF.type} == set(terms.values()), name
+        checked += len(terms)
+    assert checked, "No term of the context names a constrained property"
+
+
 # ---------------------------------------------------------------------------
 # 3. SHACL conformance — harbour base shapes
 # ---------------------------------------------------------------------------
+
+
+def _required_properties(shacl_path: Path, shape: str) -> set[str]:
+    """The properties that a NodeShape requires with ``sh:minCount``, as prefixed names."""
+    shapes = Graph().parse(shacl_path)
+    node = shapes.namespace_manager.expand_curie(shape)
+    assert (node, RDF.type, SH.NodeShape) in shapes, f"Missing NodeShape for {shape}"
+    return {
+        shapes.qname(shapes.value(prop, SH.path))
+        for prop in shapes.objects(node, SH.property)
+        if int(shapes.value(prop, SH.minCount, default=0)) >= 1
+    }
 
 
 @pytest.mark.skipif(
@@ -327,36 +389,17 @@ class TestHarbourShaclShapes:
 
     def test_harbour_credential_shape_has_issuer(self):
         """Credential shape must include cred:issuer as required."""
-        content = HARBOUR_SHACL_PATH.read_text()
-        marker = "harbour:Credential a sh:NodeShape"
-        assert marker in content, "Missing shape for harbour:Credential"
-        shape_start = content.index(marker)
-        next_shape = content.find("\n\n", shape_start + 1)
-        if next_shape == -1:
-            next_shape = len(content)
-        shape_block = content[shape_start:next_shape]
-        assert "cred:issuer" in shape_block, (
-            "HarbourCredential shape missing cred:issuer"
+        required = _required_properties(HARBOUR_SHACL_PATH, "harbour:Credential")
+        assert "cred:issuer" in required, (
+            "HarbourCredential shape does not require cred:issuer"
         )
 
     def test_evidence_shapes_require_verifiable_presentation(self):
         """Evidence shapes must require verifiablePresentation."""
-        content = HARBOUR_SHACL_PATH.read_text()
-        for ev_ns, ev_type in [
-            ("harbour", "CredentialEvidence"),
-            ("harbour", "SignatureEvidence"),
-        ]:
-            marker = f"{ev_ns}:{ev_type} a sh:NodeShape"
-            shape_start = content.index(marker)
-            next_shape = content.find("\n\n", shape_start + 1)
-            if next_shape == -1:
-                next_shape = len(content)
-            shape_block = content[shape_start:next_shape]
-            assert "harbour:verifiablePresentation" in shape_block, (
-                f"{ev_type} shape missing harbour:verifiablePresentation"
-            )
-            assert "sh:minCount 1" in shape_block, (
-                f"{ev_type} shape missing sh:minCount 1 for verifiablePresentation"
+        for shape in ("harbour:CredentialEvidence", "harbour:SignatureEvidence"):
+            required = _required_properties(HARBOUR_SHACL_PATH, shape)
+            assert "harbour:verifiablePresentation" in required, (
+                f"{shape} shape does not require harbour:verifiablePresentation"
             )
 
 
@@ -391,36 +434,26 @@ class TestDomainShaclShapes:
 
     def test_credential_shapes_have_required_properties(self):
         """Concrete credential shapes must require validFrom and credentialStatus."""
-        content = DOMAIN_SHACL_PATH.read_text()
-        for cred_type in [
-            "LegalPersonCredential",
-            "NaturalPersonCredential",
-        ]:
-            marker = f"harbour.gx:{cred_type} a sh:NodeShape"
-            assert marker in content, f"Missing shape for {cred_type}"
-            shape_start = content.index(marker)
-            next_shape = content.find("\n\n", shape_start + 1)
-            if next_shape == -1:
-                next_shape = len(content)
-            shape_block = content[shape_start:next_shape]
-            assert "cred:validFrom" in shape_block, (
-                f"{cred_type} shape missing cred:validFrom"
+        for cred_type in ("LegalPersonCredential", "NaturalPersonCredential"):
+            required = _required_properties(
+                DOMAIN_SHACL_PATH, f"harbour.gx:{cred_type}"
             )
-            assert "cred:credentialStatus" in shape_block, (
-                f"{cred_type} shape missing cred:credentialStatus"
-            )
+            missing = {"cred:validFrom", "cred:credentialStatus"} - required
+            assert not missing, f"{cred_type} shape does not require {missing}"
 
     def test_person_credential_shapes_require_evidence(self):
         """LegalPersonCredential and NaturalPersonCredential must require evidence."""
-        content = DOMAIN_SHACL_PATH.read_text()
-        for cred_type in ["LegalPersonCredential", "NaturalPersonCredential"]:
-            marker = f"harbour.gx:{cred_type} a sh:NodeShape"
-            assert marker in content, f"Missing shape for {cred_type}"
-            shape_start = content.index(marker)
-            next_shape = content.find("\n\n", shape_start + 1)
-            if next_shape == -1:
-                next_shape = len(content)
-            shape_block = content[shape_start:next_shape]
-            assert "cred:evidence" in shape_block, (
-                f"{cred_type} shape missing cred:evidence"
+        for cred_type in ("LegalPersonCredential", "NaturalPersonCredential"):
+            required = _required_properties(
+                DOMAIN_SHACL_PATH, f"harbour.gx:{cred_type}"
             )
+            assert "cred:evidence" in required, (
+                f"{cred_type} shape does not require cred:evidence"
+            )
+
+    def test_shacl_targets_only_classes_of_its_own_schema(self):
+        """The harbour core and Gaia-X shapes are in files of their own, not repeated here."""
+        shapes = Graph().parse(DOMAIN_SHACL_PATH)
+        own = _load_json(DOMAIN_CONTEXT_PATH)["@context"]["@vocab"]
+        foreign = {t for t in shapes.objects(None, SH.targetClass) if own not in t}
+        assert not foreign, f"Shapes for classes of an imported schema: {foreign}"

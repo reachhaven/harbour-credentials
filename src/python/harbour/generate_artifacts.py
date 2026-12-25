@@ -5,8 +5,10 @@ from Harbour LinkML schemas.
 Uses upstream ``ShaclGenerator`` (with ``uses_schemaloader=False`` and importmap
 passthrough, linkml/linkml#2913 fixed in ASCS-eV/linkml PR #3293) and
 ``ContextGenerator`` (with ``mergeimports=False`` to skip external vocabulary
-terms, ASCS-eV/linkml PR #3279) so harbour's JSON-LD context does not redefine
-``@protected`` terms already provided by the W3C VC v2 context.
+terms, ASCS-eV/linkml PR #3279) so harbour's JSON-LD context leaves out the terms
+of the W3C VC v2 context.  The context of a single class can still redefine one
+that is ``@protected`` there, as ``CompliantCredentialReference`` does with
+``digestSRI``.  A strict JSON-LD 1.1 processor rejects that.
 
 The ``xsd_anyuri_as_iri=True`` flag (ASCS-eV/linkml PR #3292) ensures
 ``range: uri`` slots produce ``@type: @id`` in the context, matching the SHACL
@@ -75,7 +77,6 @@ def main() -> None:
         owl_gen = OwlSchemaGenerator(
             schema,
             mergeimports=False,
-            deterministic=True,
             normalize_prefixes=True,
             use_native_uris=False,
             importmap=importmap,
@@ -88,9 +89,15 @@ def main() -> None:
         if domain not in SHACL_SKIP_DOMAINS:
             shacl_gen = ShaclGenerator(
                 schema,
-                deterministic=True,
                 normalize_prefixes=True,
                 closed=True,
+                # Emit shapes only for the classes that each schema defines itself.
+                # With imports, harbour-gx would repeat the harbour core shapes and
+                # the Gaia-X shapes that omb ships [GX-SHACL]. The generator also adds
+                # a rule per abstract class, and the one for gx:RegistrationNumber
+                # rejects gx-legal-person.json: that credential links its registration
+                # number by IRI, so rdfs:range gives the node only the abstract type.
+                exclude_imports=True,
                 importmap=importmap,
                 base_dir=base_dir,
             )
@@ -104,7 +111,6 @@ def main() -> None:
             exclude_external_imports=True,
             xsd_anyuri_as_iri=True,
             normalize_prefixes=True,
-            deterministic=True,
             importmap=importmap,
             base_dir=base_dir,
         )

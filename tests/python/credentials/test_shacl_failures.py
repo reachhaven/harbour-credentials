@@ -157,7 +157,7 @@ def shacl_validator():
 
     Every call validates exactly one document, so this is already the
     per-resource grain of ``just validate-shacl``. ``per_resource=True`` is
-    deliberately not passed: it adds nothing for a single file, and omb 0.5.0's
+    deliberately not passed: it adds nothing for a single file, and omb's
     per-resource aggregate drops ``report_graph``, which the violation
     assertions below parse.
     """
@@ -228,7 +228,7 @@ def _load_example(name: str) -> dict:
     raise FileNotFoundError(f"Example not found: {name}")
 
 
-def _remove_field(data: dict, *keys: str) -> dict:
+def _remove_field(data: dict, *keys: str | int) -> dict:
     """Return a copy with a nested field removed.
 
     Example: _remove_field(data, "credentialSubject", "type")
@@ -242,7 +242,7 @@ def _remove_field(data: dict, *keys: str) -> dict:
     return data
 
 
-def _set_field(data: dict, value, *keys: str) -> dict:
+def _set_field(data: dict, value, *keys: str | int) -> dict:
     """Return a copy with a nested field set to a new value."""
     data = copy.deepcopy(data)
     target = data
@@ -301,7 +301,7 @@ class TestPositiveBaseline:
 # ---------------------------------------------------------------------------
 
 # Each tuple: (example_file, field_path, expected_shacl_path, test_id)
-# field_path is the key chain to remove, e.g. ("issuer",) or ("credentialSubject", "memberOf")
+# field_path is the key chain to remove (list indices as ints), e.g. ("issuer",) or ("credentialSubject", "memberOf")
 _MISSING_FIELD_CASES = [
     # --- LegalPersonCredential envelope ---
     (
@@ -327,6 +327,23 @@ _MISSING_FIELD_CASES = [
         ("evidence",),
         str(CRED.evidence),
         "LegalPersonCredential-missing-evidence",
+    ),
+    # --- Embedded credentials ---
+    # VCDM 2.0 maps `verifiableCredential` with `@container: @graph`, so an embedded
+    # credential is a named graph. These cases fail if validation sees only the
+    # default graph, as omb before 0.6.0 did when parsing with rdflib 8 into a
+    # plain Graph.
+    (
+        "legal-person-credential.json",
+        ("evidence", 0, "verifiablePresentation", "verifiableCredential", 0, "issuer"),
+        str(CRED.issuer),
+        "LegalPersonCredential-evidence-VC-missing-issuer",
+    ),
+    (
+        "participant-vp.json",
+        ("verifiableCredential", 3, "issuer"),
+        str(CRED.issuer),
+        "ParticipantVP-LegalPersonCredential-missing-issuer",
     ),
     # --- LegalPerson subject (compliance slots) ---
     # Note: JSON keys use "harbour.gx:" prefix (compact IRI from JSON-LD context)
@@ -445,7 +462,7 @@ class TestMissingMandatoryFields:
         # Must not conform
         assert not conforms, (
             f"[{test_id}] Credential should FAIL without "
-            f"'{'.'.join(field_path)}' but SHACL said it conforms.\n"
+            f"'{'.'.join(map(str, field_path))}' but SHACL said it conforms.\n"
             f"This means the shape does not enforce this field as mandatory."
         )
 
@@ -508,6 +525,13 @@ _WRONG_TYPE_CASES = [
         ),
         "MaxCountConstraintComponent",
         "LegalPerson-labelLevel-wrong-type",
+    ),
+    # harbour:Evidence is abstract, so an instance needs the type of a subclass
+    (
+        "legal-person-credential.json",
+        lambda d: _set_field(d, "harbour:Evidence", "evidence", 0, "type"),
+        "QualifiedMinCountConstraintComponent",
+        "LegalPersonCredential-evidence-abstract-type",
     ),
 ]
 

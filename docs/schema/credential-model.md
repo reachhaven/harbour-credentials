@@ -267,9 +267,11 @@ or via a credential registry).
 `embeddedCredential` for self-contained verification. The `digestSRI`
 still serves as integrity proof.
 
-Harbour generates its SHACL with `exclude_imports=True` to avoid
-duplicating gx shapes. Gaia-X shapes are validated separately via the
-ontology-management-base pipeline.
+Harbour generates its SHACL with `exclude_imports=True`, so each shapes
+file covers only the classes of its own schema. The published
+`gx/v1/shapes.ttl` alone does not check the harbour core or the Gaia-X
+objects in a credential. Load `core/v1/shapes.ttl` and the `gx` shapes of
+ontology-management-base with it, as `just validate-shacl` does.
 
 ---
 
